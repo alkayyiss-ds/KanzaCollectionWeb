@@ -39,3 +39,8 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# local sample source & demo videos
+sample product/
+simple product/
+*.mp4

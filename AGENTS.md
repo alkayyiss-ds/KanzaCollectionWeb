@@ -1,3 +1,29 @@
+# AGENTS.md — Panduan Developer & AI Agent
+
+Dokumen ini menjadi aturan main bagi developer dan AI coding agent yang bekerja pada proyek **Velora Fashion Web**.
+
+## 1. Aturan Wajib Proyek (Non-Negotiable)
+- **Zero-Trust Price:** Server tidak boleh mempercayai harga atau total bayar dari browser. Semua harga dihitung ulang dari database.
+- **Anti-Overselling:** Pengurangan stok wajib dilakukan di dalam transaksi database dengan kondisi `stock >= qty`.
+- **Immutability:** Jangan memutasi objek/state secara langsung; selalu kembalikan salinan baru.
+- **Type Safety & Validation:** Semua input API dan webhook wajib divalidasi dengan `zod`.
+- **Rahasia & Kredensial:** API Key Payment Gateway, Token Bot Telegram, dan JSON Service Account Google wajib di `.env` (dilarang keras *hardcode* di kode).
+
+## 2. Peran Agent Pembantu Developer
+| Peran Agent | Tanggung Jawab | Fokus Review |
+| :--- | :--- | :--- |
+| **Planner / Architect** | Merancang fitur baru, skema DB, dan kontrak API sebelum coding. | Skalabilitas, batas modul, dan konsistensi arsitektur. |
+| **Frontend UI Builder** | Membangun komponen React/Tailwind sesuai `DESIGN-SYSTEM.md`. | Responsivitas mobile, aksesibilitas, dan optimasi gambar. |
+| **Backend & DB Engineer** | Mengimplementasikan API checkout, webhook, Telegram Bot, dan Prisma. | Transaksi atomik, *idempotency*, dan *error handling*. |
+| **Security & Payment Reviewer** | Mengaudit endpoint pembayaran, autentikasi bot, dan validasi input. | *Webhook signature*, *rate limiting*, dan *zero-trust price*. |
+| **QA / TDD Engineer** | Menulis test di `tests/` dan memverifikasi build. | Coverage logika kritis >= 80%, bebas regresi. |
+
+## 3. Perintah Penting
+- `npm run dev` — Menjalankan server development lokal.
+- `npm test` — Menjalankan unit test (Vitest).
+- `npm run lint` — Memeriksa standar kode ESLint.
+- `npm run build` — Memverifikasi build produksi Next.js.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know
