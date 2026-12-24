@@ -4,21 +4,41 @@ import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { redisCache } from "@/lib/cache/redis";
 import { PricingService } from "@/lib/pricing/pricing";
+import { checkRateLimit } from "@/lib/security/rate-limit";
+import {
+  ORDER_SESSION_COOKIE,
+  appendOrderToSessionToken,
+  getOrderSessionCookieOptions,
+} from "@/lib/security/order-session";
 
 const checkoutSchema = z.object({
-  customerName: z.string().min(2, "Nama penerima minimal 2 karakter"),
-  customerPhone: z.string().min(8, "Nomor WhatsApp tidak valid"),
-  shippingAddress: z.string().min(10, "Alamat pengiriman terlalu singkat"),
-  courierCode: z.string().min(2),
+  customerName: z
+    .string()
+    .trim()
+    .min(2, "Nama penerima minimal 2 karakter")
+    .max(100, "Nama penerima maksimal 100 karakter"),
+  customerPhone: z
+    .string()
+    .trim()
+    .regex(/^[0-9+\-\s()]{8,20}$/, "Nomor WhatsApp tidak valid"),
+  shippingAddress: z
+    .string()
+    .trim()
+    .min(10, "Alamat pengiriman terlalu singkat")
+    .max(500, "Alamat pengiriman maksimal 500 karakter"),
+  courierCode: z.string().trim().min(2).max(32),
   items: z
     .array(
       z.object({
-        variantId: z.string().min(1),
+        variantId: z.string().trim().min(1).max(64),
         quantity: z.number().int().positive().max(20),
       })
     )
-    .min(1, "Keranjang tidak boleh kosong"),
+    .min(1, "Keranjang tidak boleh kosong")
+    .max(30, "Maksimal 30 jenis item per pesanan"),
 });
+
+const IDEMPOTENCY_KEY_REGEX = /^[a-zA-Z0-9_-]{8,128}$/;
 
 interface CheckoutResponse {
   readonly orderNumber: string;
@@ -39,7 +59,22 @@ class CheckoutHttpError extends Error {
 
 export async function POST(request: NextRequest) {
   try {
-    const idempotencyKey = request.headers.get("Idempotency-Key");
+    const clientIp =
+      request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
+      request.headers.get("x-real-ip") ??
+      "unknown";
+    const rl = await checkRateLimit(`checkout:${clientIp}`, 12, 60);
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: "Terlalu banyak percobaan checkout. Coba lagi sebentar." },
+        { status: 429, headers: { "Retry-After": String(rl.resetInSeconds) } }
+      );
+    }
+
+    const rawIdempKey = request.headers.get("Idempotency-Key")?.trim();
+    const idempotencyKey =
+      rawIdempKey && IDEMPOTENCY_KEY_REGEX.test(rawIdempKey) ? rawIdempKey : null;
+
     if (idempotencyKey) {
       const cached = await redisCache
         .getJson<CheckoutResponse>(`checkout:idemp:${idempotencyKey}`)
@@ -49,7 +84,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const body = await request.json();
+    const body = await request.json().catch(() => null);
     const parsed = checkoutSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
@@ -59,9 +94,12 @@ export async function POST(request: NextRequest) {
     }
 
     const shippingCost = 18000;
-    const orderNumber = `KNZ-${Date.now().toString().slice(-6)}`;
+    const orderNumber = `KNZ-${Date.now().toString(36).toUpperCase()}-${crypto
+      .randomBytes(2)
+      .toString("hex")
+      .toUpperCase()}`;
     const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
-    const paymentUrl = `${appUrl}/orders?created=${orderNumber}`;
+    const paymentUrl = `${appUrl}/orders?created=${encodeURIComponent(orderNumber)}`;
 
     const createdOrder = await prisma.$transaction(async (tx) => {
       const preparedItems: {
@@ -172,7 +210,18 @@ export async function POST(request: NextRequest) {
         .catch(() => {});
     }
 
-    return NextResponse.json(result, { status: 201 });
+    const existingCookie = request.cookies.get(ORDER_SESSION_COOKIE)?.value;
+    const nextCookieToken = appendOrderToSessionToken(
+      existingCookie,
+      createdOrder.orderNumber
+    );
+
+    const response = NextResponse.json(result, { status: 201 });
+    response.cookies.set({
+      ...getOrderSessionCookieOptions(),
+      value: nextCookieToken,
+    });
+    return response;
   } catch (error) {
     if (error instanceof CheckoutHttpError) {
       return NextResponse.json(

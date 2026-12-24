@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 import {
   advanceTelegramSession,
   clearTelegramSession,
@@ -9,15 +10,23 @@ import {
 } from "@/lib/telegram/telegram-session";
 import { syncNewProductToWorkspace } from "@/lib/integrations/google-workspace";
 import { prisma } from "@/lib/db/prisma";
+import { timingSafeEqualStrings } from "@/lib/security/crypto";
 
-interface TelegramUpdate {
-  readonly message?: {
-    readonly from?: { readonly id: number };
-    readonly chat?: { readonly id: number };
-    readonly text?: string;
-    readonly photo?: readonly { readonly file_id: string }[];
-  };
-}
+const telegramUpdateSchema = z.object({
+  message: z
+    .object({
+      from: z.object({ id: z.number().int().positive() }).optional(),
+      chat: z.object({ id: z.number().int() }).optional(),
+      text: z.string().max(1000).optional(),
+      photo: z
+        .array(z.object({ file_id: z.string().min(1).max(256) }))
+        .max(10)
+        .optional(),
+    })
+    .optional(),
+});
+
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024; // 5 MB
 
 async function sendTelegramReply(chatId: number | undefined, text: string) {
   const token = process.env.TELEGRAM_BOT_TOKEN;
@@ -48,17 +57,39 @@ async function downloadTelegramPhoto(fileId: string, prefix: string): Promise<st
       result?: { file_path?: string };
     };
     const filePath = info.result?.file_path;
-    if (!info.ok || !filePath) return fallback;
+    if (
+      !info.ok ||
+      !filePath ||
+      filePath.includes("..") ||
+      !/^[a-zA-Z0-9/_.-]+$/.test(filePath)
+    ) {
+      return fallback;
+    }
 
     const imgRes = await fetch(
       `https://api.telegram.org/file/bot${token}/${filePath}`
     );
     if (!imgRes.ok) return fallback;
 
+    const contentType = imgRes.headers.get("content-type") ?? "";
+    if (!contentType.startsWith("image/")) {
+      return fallback;
+    }
+
+    const contentLength = Number(imgRes.headers.get("content-length") ?? "0");
+    if (contentLength > MAX_PHOTO_BYTES) {
+      return fallback;
+    }
+
     const buffer = Buffer.from(await imgRes.arrayBuffer());
+    if (buffer.byteLength > MAX_PHOTO_BYTES) {
+      return fallback;
+    }
+
+    const safePrefix = prefix.replace(/[^a-z0-9_-]/gi, "");
     const uploadsDir = path.resolve(process.cwd(), "public", "uploads");
     await fs.mkdir(uploadsDir, { recursive: true });
-    const filename = `${prefix}.jpg`;
+    const filename = `${safePrefix || "upload"}.jpg`;
     await fs.writeFile(path.join(uploadsDir, filename), buffer);
     return `/uploads/${filename}`;
   } catch {
@@ -74,14 +105,22 @@ function slugify(text: string): string {
 }
 
 export async function POST(request: NextRequest) {
-  const expectedSecret = process.env.TELEGRAM_WEBHOOK_SECRET;
-  const incomingSecret = request.headers.get("X-Telegram-Bot-Api-Secret-Token");
+  const expectedSecret = process.env.TELEGRAM_WEBHOOK_SECRET?.trim() ?? "";
+  const incomingSecret =
+    request.headers.get("X-Telegram-Bot-Api-Secret-Token")?.trim() ?? "";
 
-  if (expectedSecret && incomingSecret !== expectedSecret) {
+  // Fail closed: webhook secret must be configured and match in constant time
+  if (!expectedSecret || !timingSafeEqualStrings(incomingSecret, expectedSecret)) {
     return NextResponse.json({ error: "Unauthorized webhook" }, { status: 401 });
   }
 
-  const update = (await request.json()) as TelegramUpdate;
+  const rawBody = await request.json().catch(() => null);
+  const parsed = telegramUpdateSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return NextResponse.json({ error: "Invalid update payload" }, { status: 400 });
+  }
+
+  const update = parsed.data;
   const fromId = update.message?.from?.id;
   const chatId = update.message?.chat?.id;
 

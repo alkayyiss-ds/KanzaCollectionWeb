@@ -1,7 +1,13 @@
+import { cookies } from "next/headers";
 import { prisma } from "@/lib/db/prisma";
 import { BottomNav } from "@/components/layout/BottomNav";
 import { MobilePageHeader } from "@/components/layout/MobilePageHeader";
 import { OrdersClient, OrderView } from "@/components/orders/OrdersClient";
+import {
+  ORDER_SESSION_COOKIE,
+  verifyOrderSessionToken,
+} from "@/lib/security/order-session";
+import { maskPhone } from "@/lib/security/crypto";
 
 export const dynamic = "force-dynamic";
 
@@ -11,33 +17,41 @@ interface OrdersPageProps {
 
 export default async function OrdersPage({ searchParams }: OrdersPageProps) {
   const { created } = await searchParams;
+  const cookieStore = await cookies();
+  const sessionToken = cookieStore.get(ORDER_SESSION_COOKIE)?.value;
+  const authorizedOrderNumbers = verifyOrderSessionToken(sessionToken);
 
   let orderViews: OrderView[] = [];
-  try {
-    const rows = await prisma.order.findMany({
-      orderBy: { createdAt: "desc" },
-      take: 20,
-      include: { items: true },
-    });
-    orderViews = rows.map((r) => ({
-      id: r.id,
-      orderNumber: r.orderNumber,
-      guestName: r.guestName,
-      guestPhone: r.guestPhone,
-      totalAmount: r.totalAmount,
-      shippingCost: r.shippingCost,
-      status: r.status,
-      createdAtIso: r.createdAt.toISOString(),
-      items: r.items.map((i) => ({
-        id: i.id,
-        productNameSnapshot: i.productNameSnapshot,
-        variantSnapshot: i.variantSnapshot,
-        priceAtPurchase: i.priceAtPurchase,
-        quantity: i.quantity,
-      })),
-    }));
-  } catch {
-    orderViews = [];
+  if (authorizedOrderNumbers.length > 0) {
+    try {
+      const rows = await prisma.order.findMany({
+        where: {
+          orderNumber: { in: authorizedOrderNumbers },
+        },
+        orderBy: { createdAt: "desc" },
+        take: 20,
+        include: { items: true },
+      });
+      orderViews = rows.map((r) => ({
+        id: r.id,
+        orderNumber: r.orderNumber,
+        guestName: r.guestName,
+        guestPhone: maskPhone(r.guestPhone),
+        totalAmount: r.totalAmount,
+        shippingCost: r.shippingCost,
+        status: r.status,
+        createdAtIso: r.createdAt.toISOString(),
+        items: r.items.map((i) => ({
+          id: i.id,
+          productNameSnapshot: i.productNameSnapshot,
+          variantSnapshot: i.variantSnapshot,
+          priceAtPurchase: i.priceAtPurchase,
+          quantity: i.quantity,
+        })),
+      }));
+    } catch {
+      orderViews = [];
+    }
   }
 
   return (

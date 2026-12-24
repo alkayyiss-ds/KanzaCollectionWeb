@@ -1,13 +1,65 @@
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { syncPaidOrderToWorkspace } from "@/lib/integrations/google-workspace";
+import {
+  ORDER_SESSION_COOKIE,
+  verifyOrderSessionToken,
+} from "@/lib/security/order-session";
+import { checkRateLimit } from "@/lib/security/rate-limit";
+
+const orderNumberSchema = z
+  .string()
+  .trim()
+  .regex(/^KNZ-[A-Z0-9-]{4,32}$/, "Nomor pesanan tidak valid.");
 
 export async function POST(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ orderNumber: string }> }
 ) {
   try {
-    const { orderNumber } = await params;
+    const demoAllowed =
+      process.env.ALLOW_DEMO_PAYMENT === "true" ||
+      process.env.NODE_ENV !== "production";
+
+    if (!demoAllowed) {
+      return NextResponse.json(
+        { error: "Konfirmasi manual dinonaktifkan. Gunakan payment gateway resmi." },
+        { status: 403 }
+      );
+    }
+
+    const clientIp =
+      request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
+      request.headers.get("x-real-ip") ??
+      "unknown";
+    const rl = await checkRateLimit(`order-pay:${clientIp}`, 15, 60);
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: "Terlalu banyak permintaan. Coba lagi sebentar." },
+        { status: 429, headers: { "Retry-After": String(rl.resetInSeconds) } }
+      );
+    }
+
+    const rawParams = await params;
+    const parsedOrderNumber = orderNumberSchema.safeParse(rawParams.orderNumber);
+    if (!parsedOrderNumber.success) {
+      return NextResponse.json(
+        { error: "Format nomor pesanan tidak valid." },
+        { status: 400 }
+      );
+    }
+    const orderNumber = parsedOrderNumber.data;
+
+    // Authorization: caller must possess a valid signed session cookie containing this order
+    const sessionToken = request.cookies.get(ORDER_SESSION_COOKIE)?.value;
+    const authorizedOrders = verifyOrderSessionToken(sessionToken);
+    if (!authorizedOrders.includes(orderNumber)) {
+      return NextResponse.json(
+        { error: "Anda tidak memiliki akses ke pesanan ini." },
+        { status: 403 }
+      );
+    }
 
     const order = await prisma.order.findUnique({
       where: { orderNumber },
@@ -29,18 +81,43 @@ export async function POST(
       });
     }
 
+    if (order.status !== "PENDING") {
+      return NextResponse.json(
+        { error: `Pesanan berstatus ${order.status} dan tidak dapat dibayar.` },
+        { status: 409 }
+      );
+    }
+
+    if (order.expiresAt < new Date()) {
+      return NextResponse.json(
+        { error: "Batas waktu pembayaran pesanan telah habis." },
+        { status: 410 }
+      );
+    }
+
     const paidAt = new Date();
 
-    await prisma.$transaction([
-      prisma.order.update({
-        where: { id: order.id },
+    const updated = await prisma.$transaction(async (tx) => {
+      const res = await tx.order.updateMany({
+        where: { id: order.id, status: "PENDING" },
         data: { status: "PAID" },
-      }),
-      prisma.payment.updateMany({
+      });
+      if (res.count === 0) return false;
+
+      await tx.payment.updateMany({
         where: { orderId: order.id },
         data: { status: "PAID", paidAt },
-      }),
-    ]);
+      });
+      return true;
+    });
+
+    if (!updated) {
+      return NextResponse.json({
+        orderNumber: order.orderNumber,
+        status: "PAID",
+        alreadyPaid: true,
+      });
+    }
 
     const itemsSummary = order.items
       .map((i) => `${i.productNameSnapshot} (${i.variantSnapshot}) x${i.quantity}`)
