@@ -7,6 +7,10 @@ import {
   ORDER_SESSION_COOKIE,
   verifyOrderSessionToken,
 } from "@/lib/security/order-session";
+import {
+  USER_SESSION_COOKIE,
+  verifyUserSessionToken,
+} from "@/lib/auth/user-session";
 import { maskPhone } from "@/lib/security/crypto";
 
 export const dynamic = "force-dynamic";
@@ -20,13 +24,22 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
   const cookieStore = await cookies();
   const sessionToken = cookieStore.get(ORDER_SESSION_COOKIE)?.value;
   const authorizedOrderNumbers = verifyOrderSessionToken(sessionToken);
+  const userSession = verifyUserSessionToken(
+    cookieStore.get(USER_SESSION_COOKIE)?.value
+  );
 
   let orderViews: OrderView[] = [];
-  if (authorizedOrderNumbers.length > 0) {
+  if (authorizedOrderNumbers.length > 0 || userSession) {
     try {
+      const orConditions = [
+        ...(authorizedOrderNumbers.length > 0
+          ? [{ orderNumber: { in: authorizedOrderNumbers } }]
+          : []),
+        ...(userSession ? [{ userId: userSession.userId }] : []),
+      ];
       const rows = await prisma.order.findMany({
         where: {
-          orderNumber: { in: authorizedOrderNumbers },
+          OR: orConditions,
         },
         orderBy: { createdAt: "desc" },
         take: 20,

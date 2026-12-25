@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, ShoppingBag, Heart, ClipboardList } from "lucide-react";
+import { Home, ShoppingBag, Heart, ClipboardList, User } from "lucide-react";
 import { useCartStore } from "@/store/cart-store";
 
 export function BottomNav() {
@@ -16,6 +16,7 @@ export function BottomNav() {
     { href: "/cart", label: "Cart", icon: ShoppingBag, badge: totalQty },
     { href: "/wishlist", label: "Favorites", icon: Heart, badge: wishlistCount },
     { href: "/orders", label: "Orders", icon: ClipboardList, badge: 0 },
+    { href: "/profile", label: "Akun", icon: User, badge: 0 },
   ];
 
   return (

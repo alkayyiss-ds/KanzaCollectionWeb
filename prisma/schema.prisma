@@ -37,17 +37,23 @@ enum PaymentStatus {
 }
 
 model User {
-  id           String    @id @default(uuid())
-  name         String
-  email        String    @unique
-  phone        String?
-  passwordHash String
-  role         UserRole  @default(CUSTOMER)
-  telegramId   String?   @unique
-  addresses    Address[]
-  orders       Order[]
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  id                  String    @id @default(uuid())
+  name                String
+  email               String    @unique
+  phone               String?
+  passwordHash        String
+  role                UserRole  @default(CUSTOMER)
+  telegramId          String?   @unique
+  emailVerifiedAt     DateTime?
+  activationTokenHash String?
+  activationExpiresAt DateTime?
+  bio                 String?
+  avatarColor         String?   @default("#24354F")
+  preferences         Json?
+  addresses           Address[]
+  orders              Order[]
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 }
 
 model Address {

@@ -10,6 +10,10 @@ import {
   appendOrderToSessionToken,
   getOrderSessionCookieOptions,
 } from "@/lib/security/order-session";
+import {
+  USER_SESSION_COOKIE,
+  verifyUserSessionToken,
+} from "@/lib/auth/user-session";
 
 const checkoutSchema = z.object({
   customerName: z
@@ -59,6 +63,32 @@ class CheckoutHttpError extends Error {
 
 export async function POST(request: NextRequest) {
   try {
+    const userToken = request.cookies.get(USER_SESSION_COOKIE)?.value;
+    const userSession = verifyUserSessionToken(userToken);
+    if (!userSession) {
+      return NextResponse.json(
+        {
+          error: "Silakan login ke akun Gmail Anda terlebih dahulu untuk membeli.",
+          requiresLogin: true,
+        },
+        { status: 401 }
+      );
+    }
+
+    const activeUser = await prisma.user.findUnique({
+      where: { id: userSession.userId },
+      select: { id: true, emailVerifiedAt: true },
+    });
+    if (!activeUser || !activeUser.emailVerifiedAt) {
+      return NextResponse.json(
+        {
+          error: "Akun Anda belum aktif atau tidak ditemukan. Silakan login ulang.",
+          requiresLogin: true,
+        },
+        { status: 401 }
+      );
+    }
+
     const clientIp =
       request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
       request.headers.get("x-real-ip") ??
@@ -171,6 +201,7 @@ export async function POST(request: NextRequest) {
       return tx.order.create({
         data: {
           orderNumber,
+          userId: activeUser.id,
           guestName: parsed.data.customerName,
           guestPhone: parsed.data.customerPhone,
           shippingSnapshot: { address: parsed.data.shippingAddress },

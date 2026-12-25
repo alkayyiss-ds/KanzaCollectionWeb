@@ -6,6 +6,10 @@ import {
   ORDER_SESSION_COOKIE,
   verifyOrderSessionToken,
 } from "@/lib/security/order-session";
+import {
+  USER_SESSION_COOKIE,
+  verifyUserSessionToken,
+} from "@/lib/auth/user-session";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 
 const orderNumberSchema = z
@@ -51,15 +55,12 @@ export async function POST(
     }
     const orderNumber = parsedOrderNumber.data;
 
-    // Authorization: caller must possess a valid signed session cookie containing this order
+    // Authorization: caller must possess a valid signed order cookie OR own the order via user session
     const sessionToken = request.cookies.get(ORDER_SESSION_COOKIE)?.value;
     const authorizedOrders = verifyOrderSessionToken(sessionToken);
-    if (!authorizedOrders.includes(orderNumber)) {
-      return NextResponse.json(
-        { error: "Anda tidak memiliki akses ke pesanan ini." },
-        { status: 403 }
-      );
-    }
+    const userSession = verifyUserSessionToken(
+      request.cookies.get(USER_SESSION_COOKIE)?.value
+    );
 
     const order = await prisma.order.findUnique({
       where: { orderNumber },
@@ -70,6 +71,15 @@ export async function POST(
       return NextResponse.json(
         { error: "Pesanan tidak ditemukan." },
         { status: 404 }
+      );
+    }
+
+    const ownsByCookie = authorizedOrders.includes(orderNumber);
+    const ownsByUser = Boolean(userSession && order.userId === userSession.userId);
+    if (!ownsByCookie && !ownsByUser) {
+      return NextResponse.json(
+        { error: "Anda tidak memiliki akses ke pesanan ini." },
+        { status: 403 }
       );
     }
 

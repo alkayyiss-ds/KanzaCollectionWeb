@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Trash2, Minus, Plus, ShieldCheck } from "lucide-react";
+import { Trash2, Minus, Plus, ShieldCheck, Lock } from "lucide-react";
 import { useCartStore } from "@/store/cart-store";
 import { formatRupiah } from "@/lib/pricing/pricing";
 import { BottomNav } from "@/components/layout/BottomNav";
@@ -19,7 +19,39 @@ export default function CartPage() {
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [shippingAddress, setShippingAddress] = useState("");
+  const [authChecked, setAuthChecked] = useState(false);
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/profile")
+      .then(async (res) => {
+        if (!active) return;
+        if (!res.ok) {
+          setIsLoggedIn(false);
+          return;
+        }
+        const data = await res.json();
+        const u = data.user;
+        if (u) {
+          setIsLoggedIn(true);
+          if (u.name) setCustomerName((prev) => prev || u.name);
+          if (u.phone) setCustomerPhone((prev) => prev || u.phone);
+          const addr = u.addresses?.[0]?.fullAddress;
+          if (addr) setShippingAddress((prev) => prev || addr);
+        }
+      })
+      .catch(() => {
+        if (active) setIsLoggedIn(false);
+      })
+      .finally(() => {
+        if (active) setAuthChecked(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
   const [checkoutResult, setCheckoutResult] = useState<{
     readonly orderNumber?: string;
     readonly totalAmount?: number;
@@ -200,6 +232,33 @@ export default function CartPage() {
               ))}
             </ul>
 
+            {authChecked && !isLoggedIn ? (
+              <div className="mt-6 rounded-3xl border border-[#E5E0D5] bg-white p-6 text-center shadow-xs lg:col-span-5 lg:mt-0 lg:sticky lg:top-24">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#F7D3B5] text-[#1A2233]">
+                  <Lock className="h-5 w-5" />
+                </div>
+                <h2 className="mt-3 text-base font-extrabold text-[#1A2233]">
+                  Login Diperlukan untuk Membeli
+                </h2>
+                <p className="mt-1.5 text-xs leading-relaxed text-gray-600">
+                  Silakan masuk dengan akun Gmail Anda terlebih dahulu agar pesanan dan alamat pengiriman tersimpan aman.
+                </p>
+                <div className="mt-5 flex flex-col gap-2.5">
+                  <Link
+                    href="/login?next=/cart"
+                    className="w-full rounded-full bg-[#24354F] py-3 text-sm font-bold text-white transition hover:bg-[#19263A]"
+                  >
+                    Masuk Sekarang
+                  </Link>
+                  <Link
+                    href="/register"
+                    className="w-full rounded-full border border-[#24354F] bg-white py-2.5 text-xs font-bold text-[#24354F] transition hover:bg-[#F5F3EE]"
+                  >
+                    Belum Punya Akun? Daftar Gmail
+                  </Link>
+                </div>
+              </div>
+            ) : (
             <form
               onSubmit={handleCheckout}
               className="mt-6 space-y-3 lg:col-span-5 lg:mt-0 lg:sticky lg:top-24 lg:rounded-3xl lg:border lg:border-gray-100 lg:bg-white lg:p-6 lg:shadow-sm"
@@ -247,7 +306,7 @@ export default function CartPage() {
 
               <button
                 type="submit"
-                disabled={submitting}
+                disabled={submitting || !authChecked}
                 className="flex w-full items-center justify-center gap-2 rounded-full bg-[#24354F] py-3.5 text-sm font-extrabold text-white transition hover:bg-[#19263A] disabled:opacity-50"
               >
                 <ShieldCheck className="h-4 w-4 text-[#F7D3B5]" />
@@ -258,6 +317,7 @@ export default function CartPage() {
                 </span>
               </button>
             </form>
+            )}
           </div>
         )}
       </div>

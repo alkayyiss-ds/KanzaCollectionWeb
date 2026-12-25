@@ -1,9 +1,23 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Menu, ShoppingBag, Search, SlidersHorizontal, X, ArrowUpDown, RotateCcw } from "lucide-react";
+import Image from "next/image";
+import Link from "next/link";
+import {
+  Menu,
+  ShoppingBag,
+  Search,
+  SlidersHorizontal,
+  X,
+  ArrowUpDown,
+  RotateCcw,
+  Sparkles,
+} from "lucide-react";
 import { CatalogCategory, CatalogProduct, STORE_NAME } from "@/lib/catalog/catalog-data";
 import { CatalogRepository, ProductSortOption } from "@/lib/catalog/catalog-models";
+import { SearchEngine } from "@/lib/search/search-engine";
+import { SmartRecommender, UserPreferences } from "@/lib/recommendation/recommender";
+import { formatRupiah, PricingService } from "@/lib/pricing/pricing";
 import { useCartStore } from "@/store/cart-store";
 import { ProductCard } from "@/components/product/ProductCard";
 import { BottomNav } from "@/components/layout/BottomNav";
@@ -15,14 +29,19 @@ interface HomeClientProps {
   readonly products: readonly CatalogProduct[];
   readonly categories: readonly CatalogCategory[];
   readonly initialCategory?: string;
+  readonly userPreferences?: UserPreferences;
+  readonly userName?: string;
 }
 
 export function HomeClient({
   products,
   categories,
   initialCategory,
+  userPreferences,
+  userName,
 }: HomeClientProps) {
   const [query, setQuery] = useState("");
+  const [searchFocused, setSearchFocused] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<string>(
     initialCategory ?? "all"
   );
@@ -32,9 +51,9 @@ export function HomeClient({
   const [showFilter, setShowFilter] = useState(false);
 
   const openDrawer = useCartStore((s) => s.openDrawer);
-  const totalCartItems = useCartStore((s) =>
-    s.items.reduce((sum, item) => sum + item.quantity, 0)
-  );
+  const cartItems = useCartStore((s) => s.items);
+  const wishlistIds = useCartStore((s) => s.wishlistIds);
+  const totalCartItems = cartItems.reduce((sum, item) => sum + item.quantity, 0);
 
   const repo = useMemo(
     () => new CatalogRepository(products, categories),
@@ -44,16 +63,36 @@ export function HomeClient({
   const brands = useMemo(() => repo.getBrands(), [repo]);
   const categoryCounts = useMemo(() => repo.getCategoryCounts(), [repo]);
 
-  const filteredProducts = useMemo(
+  const filteredProducts = useMemo(() => {
+    const baseFiltered = repo.filterAndSort({
+      query: "",
+      categorySlug: selectedCategory,
+      brandName: selectedBrand,
+      onlyPromo,
+      sortBy,
+    });
+
+    if (!query.trim()) return baseFiltered;
+    return SearchEngine.search(baseFiltered, query, baseFiltered.length).map(
+      (hit) => hit.product
+    );
+  }, [repo, query, selectedCategory, selectedBrand, onlyPromo, sortBy]);
+
+  const searchHits = useMemo(() => {
+    if (!query.trim()) return [];
+    return SearchEngine.search(products, query, 4);
+  }, [products, query]);
+
+  const recommendations = useMemo(
     () =>
-      repo.filterAndSort({
-        query,
-        categorySlug: selectedCategory,
-        brandName: selectedBrand,
-        onlyPromo,
-        sortBy,
+      SmartRecommender.recommend(products, {
+        userPreferences,
+        wishlistIds,
+        cartProductIds: cartItems.map((i) => i.productId),
+        excludeIds: searchHits.map((h) => h.product.id),
+        limit: 4,
       }),
-    [repo, query, selectedCategory, selectedBrand, onlyPromo, sortBy]
+    [products, userPreferences, wishlistIds, cartItems, searchHits]
   );
 
   const hasActiveFilters =
@@ -114,7 +153,7 @@ export function HomeClient({
 
   return (
     <div className="mx-auto max-w-7xl px-4 pb-28 md:px-6 md:pb-8 lg:px-8">
-      {/* Mobile Top App Bar (matching reference top-left) */}
+      {/* Mobile Top App Bar */}
       <header className="flex items-center justify-between pt-4 pb-3 md:hidden">
         <button
           type="button"
@@ -149,27 +188,112 @@ export function HomeClient({
         </button>
       </header>
 
-      {/* Search Bar & Separate Filter Button (matching reference) */}
-      <div className="md:mt-6">
+      {/* Smart Search Bar with Instant Suggestions & Recommendations */}
+      <div className="md:mt-6 relative">
         <div className="flex items-center gap-2.5 md:justify-between">
-          <div className="flex flex-1 items-center gap-2 rounded-full bg-white px-4 py-2.5 shadow-2xs border border-[#E5E0D5] focus-within:border-[#24354F] md:max-w-md">
-            <Search className="h-4 w-4 text-gray-400 shrink-0" />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Cari gamis, koko, tas, parfume..."
-              className="w-full bg-transparent text-sm text-[#1A2233] placeholder:text-gray-400 focus:outline-none"
-            />
-            {query && (
-              <button
-                type="button"
-                onClick={() => setQuery("")}
-                aria-label="Hapus pencarian"
-                className="rounded-full p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
+          <div className="relative flex-1 md:max-w-md">
+            <div className="flex items-center gap-2 rounded-full bg-white px-4 py-2.5 shadow-2xs border border-[#E5E0D5] focus-within:border-[#24354F]">
+              <Search className="h-4 w-4 text-gray-400 shrink-0" />
+              <input
+                type="search"
+                value={query}
+                onFocus={() => setSearchFocused(true)}
+                onBlur={() => setTimeout(() => setSearchFocused(false), 180)}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Cari gamis, tas, parfume, promo..."
+                className="w-full bg-transparent text-sm text-[#1A2233] placeholder:text-gray-400 focus:outline-none"
+              />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => setQuery("")}
+                  aria-label="Hapus pencarian"
+                  className="rounded-full p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+
+            {searchFocused && (query.trim() !== "" || recommendations.length > 0) && (
+              <div className="absolute left-0 right-0 top-full z-30 mt-2 rounded-2xl border border-[#E5E0D5] bg-white p-3 shadow-xl">
+                {query.trim() !== "" && (
+                  <div className="mb-3">
+                    <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-gray-400">
+                      Hasil Pencarian ({searchHits.length})
+                    </p>
+                    {searchHits.length === 0 ? (
+                      <p className="text-xs text-gray-500 py-1">
+                        Tidak ada yang cocok persis. Lihat rekomendasi di bawah:
+                      </p>
+                    ) : (
+                      <ul className="space-y-1.5">
+                        {searchHits.map(({ product }) => {
+                          const pInfo = PricingService.calculateDisplay(
+                            product.basePrice,
+                            product.promoPrice
+                          );
+                          return (
+                            <li key={product.id}>
+                              <Link
+                                href={`/produk/${product.slug}`}
+                                className="flex items-center gap-3 rounded-xl p-1.5 hover:bg-[#F5F3EE] transition"
+                              >
+                                <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-lg bg-[#EFECE6]">
+                                  <Image
+                                    src={product.images[0] ?? ""}
+                                    alt={product.name}
+                                    fill
+                                    sizes="40px"
+                                    className="object-cover"
+                                  />
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                  <p className="truncate text-xs font-bold text-[#1A2233]">
+                                    {product.name}
+                                  </p>
+                                  <p className="text-[11px] text-gray-500">
+                                    {product.category.name} •{" "}
+                                    <span className="font-semibold text-[#24354F]">
+                                      {formatRupiah(pInfo.effectivePrice)}
+                                    </span>
+                                  </p>
+                                </div>
+                              </Link>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </div>
+                )}
+
+                {recommendations.length > 0 && (
+                  <div className={query.trim() !== "" ? "border-t border-[#F5F3EE] pt-2.5" : ""}>
+                    <p className="mb-2 flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-[#24354F]">
+                      <Sparkles className="h-3 w-3" />
+                      <span>Rekomendasi Cerdas</span>
+                    </p>
+                    <ul className="space-y-1.5">
+                      {recommendations.slice(0, 3).map(({ product, reason }) => (
+                        <li key={product.id}>
+                          <Link
+                            href={`/produk/${product.slug}`}
+                            className="flex items-center justify-between gap-2 rounded-xl p-1.5 hover:bg-[#F5F3EE] transition"
+                          >
+                            <span className="truncate text-xs font-semibold text-[#1A2233]">
+                              {product.name}
+                            </span>
+                            <span className="shrink-0 rounded-full bg-[#F7D3B5] px-2 py-0.5 text-[10px] font-bold text-[#1A2233]">
+                              {reason}
+                            </span>
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
             )}
           </div>
 
@@ -224,13 +348,43 @@ export function HomeClient({
         }}
       />
 
-      {/* You May Also Like / Product Grid */}
+      {/* Smart Recommendations Section */}
+      {recommendations.length > 0 && !hasActiveFilters && (
+        <section className="mt-7 md:mt-10">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Sparkles className="h-5 w-5 text-[#24354F]" />
+              <h2 className="text-lg font-extrabold tracking-tight text-[#1A2233] md:text-2xl">
+                {userName ? `Rekomendasi Untuk ${userName.split(" ")[0]}` : "Rekomendasi Cerdas Untukmu"}
+              </h2>
+            </div>
+            <Link
+              href="/profile"
+              className="text-xs font-bold text-[#24354F] hover:underline"
+            >
+              Atur Preferensi →
+            </Link>
+          </div>
+          <div className="mt-4 grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-4 md:gap-6">
+            {recommendations.map(({ product, reason }) => (
+              <div key={product.id} className="flex flex-col gap-1.5">
+                <span className="self-start rounded-full bg-[#F7D3B5] px-2.5 py-0.5 text-[10px] font-bold text-[#1A2233]">
+                  {reason}
+                </span>
+                <ProductCard product={product} />
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Main Product Grid */}
       <section id="new-arrival" className="mt-7 md:mt-11">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-baseline gap-2">
             <h2 className="text-lg font-extrabold tracking-tight text-[#1A2233] md:text-2xl">
               {selectedCategory === "all"
-                ? "You May Also Like"
+                ? "Semua Koleksi"
                 : categories.find((c) => c.slug === selectedCategory)?.name ?? "Koleksi"}
             </h2>
             <span className="text-xs font-semibold text-gray-500 md:text-sm">

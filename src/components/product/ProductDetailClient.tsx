@@ -20,9 +20,11 @@ import {
 } from "lucide-react";
 import { CatalogProduct } from "@/lib/catalog/catalog-data";
 import { ProductModel } from "@/lib/catalog/catalog-models";
+import { RecommendedProduct } from "@/lib/recommendation/recommender";
 import { formatRupiah } from "@/lib/pricing/pricing";
 import { useCartStore } from "@/store/cart-store";
 import { MobilePageHeader } from "@/components/layout/MobilePageHeader";
+import { ProductCard } from "@/components/product/ProductCard";
 
 const LazySizeGuideModal = dynamic(
   () => import("./SizeGuideModal").then((m) => m.SizeGuideModal),
@@ -31,9 +33,15 @@ const LazySizeGuideModal = dynamic(
 
 interface ProductDetailClientProps {
   readonly product: CatalogProduct;
+  readonly relatedRecommendations?: readonly RecommendedProduct[];
+  readonly isLoggedIn?: boolean;
 }
 
-export function ProductDetailClient({ product }: ProductDetailClientProps) {
+export function ProductDetailClient({
+  product,
+  relatedRecommendations = [],
+  isLoggedIn = false,
+}: ProductDetailClientProps) {
   const router = useRouter();
   const model = new ProductModel(product);
   const firstAvailable = model.firstAvailableVariant;
@@ -90,6 +98,10 @@ export function ProductDetailClient({ product }: ProductDetailClientProps) {
 
   const handleBuyNow = () => {
     if (!pushToCart()) return;
+    if (!isLoggedIn) {
+      router.push("/login?next=/cart");
+      return;
+    }
     router.push("/cart");
   };
 
@@ -136,14 +148,15 @@ export function ProductDetailClient({ product }: ProductDetailClientProps) {
         <div className="lg:grid lg:grid-cols-12 lg:gap-8 lg:items-start">
           {/* Left Column: Main Product Image & Thumbnails */}
           <div className="lg:col-span-5">
-            <div className="relative mx-auto aspect-[3/4] max-h-[480px] w-full max-w-[380px] overflow-hidden rounded-3xl bg-[#EFECE6] lg:max-h-[520px] lg:max-w-full">
+            <div className="relative mx-auto w-full max-w-[360px] overflow-hidden rounded-3xl bg-[#EFECE6] lg:max-w-[400px]">
               <Image
                 src={product.images[activeImageIdx] ?? product.images[0] ?? ""}
                 alt={product.name}
-                fill
-                sizes="(max-width: 1024px) 380px, 440px"
+                width={800}
+                height={1200}
+                sizes="(max-width: 1024px) 360px, 400px"
                 priority
-                className="object-contain object-center p-2"
+                className="h-auto w-full block"
               />
               {price.hasDiscount && (
                 <span className="absolute left-3.5 top-3.5 rounded-full bg-[#24354F] px-3.5 py-1 text-xs font-bold text-[#F7D3B5]">
@@ -386,6 +399,24 @@ export function ProductDetailClient({ product }: ProductDetailClientProps) {
             </div>
           </div>
         </div>
+
+        {relatedRecommendations.length > 0 && (
+          <section className="mt-10">
+            <h2 className="text-lg font-extrabold tracking-tight text-[#1A2233] md:text-2xl">
+              Rekomendasi Serupa &amp; Pelengkap
+            </h2>
+            <div className="mt-4 grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-4 md:gap-6">
+              {relatedRecommendations.map(({ product: rec, reason }) => (
+                <div key={rec.id} className="flex flex-col gap-1.5">
+                  <span className="self-start rounded-full bg-[#F7D3B5] px-2.5 py-0.5 text-[10px] font-bold text-[#1A2233]">
+                    {reason}
+                  </span>
+                  <ProductCard product={rec} />
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
       </div>
 
       {/* Size Guide Modal (Lazy Loaded) */}
@@ -421,6 +452,24 @@ export function ProductDetailClient({ product }: ProductDetailClientProps) {
             {maxStock > 0 ? "Buy Now" : "Stok Habis"}
           </button>
         </div>
+
+        {relatedRecommendations.length > 0 && (
+          <section className="mt-10">
+            <h2 className="text-lg font-extrabold tracking-tight text-[#1A2233] md:text-2xl">
+              Rekomendasi Serupa &amp; Pelengkap
+            </h2>
+            <div className="mt-4 grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-4 md:gap-6">
+              {relatedRecommendations.map(({ product: rec, reason }) => (
+                <div key={rec.id} className="flex flex-col gap-1.5">
+                  <span className="self-start rounded-full bg-[#F7D3B5] px-2.5 py-0.5 text-[10px] font-bold text-[#1A2233]">
+                    {reason}
+                  </span>
+                  <ProductCard product={rec} />
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
       </div>
     </div>
   );

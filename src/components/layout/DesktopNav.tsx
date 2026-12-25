@@ -1,9 +1,17 @@
 "use client";
 
+import { useState, useRef, useEffect } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ShoppingBag, Heart, ClipboardList } from "lucide-react";
+import {
+  ShoppingBag,
+  Heart,
+  ClipboardList,
+  User,
+  ChevronDown,
+  LayoutGrid,
+} from "lucide-react";
 import { CATEGORIES, STORE_NAME, STORE_TAGLINE } from "@/lib/catalog/catalog-data";
 import { useCartStore } from "@/store/cart-store";
 
@@ -20,10 +28,23 @@ export function DesktopNav() {
   const openDrawer = useCartStore((s) => s.openDrawer);
   const totalQty = items.reduce((sum, item) => sum + item.quantity, 0);
 
+  const [catOpen, setCatOpen] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    function handleClickOutside(e: MouseEvent) {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+        setCatOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
   return (
     <>
       <header className="hidden md:block sticky top-0 z-40 border-b border-[#E5E0D5] bg-[#F5F3EE]/95 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-6 px-6 py-3.5 lg:px-8">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-6 py-3.5 lg:px-8">
           {/* Brand */}
           <Link href="/" className="flex items-center gap-2.5 shrink-0 group">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#24354F] text-sm font-extrabold tracking-tighter text-white transition group-hover:bg-[#19263A]">
@@ -39,43 +60,63 @@ export function DesktopNav() {
             </div>
           </Link>
 
-          {/* Center Category & Home Links */}
-          <nav aria-label="Navigasi desktop" className="flex items-center gap-1 lg:gap-1.5">
-            <Link
-              href="/"
-              className={`rounded-full px-3.5 py-2 text-sm font-semibold transition ${
-                pathname === "/"
-                  ? "bg-[#24354F] text-white"
-                  : "text-gray-600 hover:bg-[#EAE5DC] hover:text-[#1A2233]"
-              }`}
-            >
-              Semua Koleksi
-            </Link>
-            {CATEGORIES.map((cat) => (
-              <Link
-                key={cat.slug}
-                href={`/?category=${cat.slug}`}
-                className="rounded-full px-3.5 py-2 text-sm font-semibold text-gray-600 transition hover:bg-[#EAE5DC] hover:text-[#1A2233]"
+          {/* Top Navigation: Dropdown Kategori, Wishlist, Keranjang, Orders, Akun (paling kanan) */}
+          <nav
+            aria-label="Navigasi desktop"
+            className="flex items-center gap-2.5 shrink-0"
+          >
+            {/* 1. Dropdown Kategori */}
+            <div ref={dropdownRef} className="relative">
+              <button
+                type="button"
+                aria-expanded={catOpen}
+                aria-haspopup="menu"
+                onClick={() => setCatOpen((prev) => !prev)}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-sm font-semibold transition ${
+                  catOpen || pathname === "/"
+                    ? "border-[#24354F] bg-white text-[#24354F]"
+                    : "border-[#E5E0D5] bg-white text-[#1A2233] hover:border-[#24354F]"
+                }`}
               >
-                {cat.name}
-              </Link>
-            ))}
-          </nav>
+                <LayoutGrid className="h-4 w-4" />
+                <span>Kategori</span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 transition-transform ${
+                    catOpen ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
 
-          {/* Right Actions */}
-          <div className="flex items-center gap-2.5 shrink-0">
-            <Link
-              href="/orders"
-              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-semibold transition ${
-                pathname.startsWith("/orders")
-                  ? "bg-[#24354F] text-white"
-                  : "text-gray-700 hover:bg-[#EAE5DC]"
-              }`}
-            >
-              <ClipboardList className="h-4 w-4" />
-              <span>Orders</span>
-            </Link>
+              {catOpen && (
+                <div
+                  role="menu"
+                  className="absolute right-0 top-full mt-2 w-56 rounded-2xl border border-[#E5E0D5] bg-white p-1.5 shadow-xl z-50"
+                >
+                  <Link
+                    href="/"
+                    role="menuitem"
+                    onClick={() => setCatOpen(false)}
+                    className="block rounded-xl px-3.5 py-2 text-sm font-semibold text-[#1A2233] hover:bg-[#F5F3EE] transition"
+                  >
+                    Semua Koleksi
+                  </Link>
+                  <div className="my-1 border-t border-[#F5F3EE]" />
+                  {CATEGORIES.map((cat) => (
+                    <Link
+                      key={cat.slug}
+                      href={`/?category=${cat.slug}`}
+                      role="menuitem"
+                      onClick={() => setCatOpen(false)}
+                      className="block rounded-xl px-3.5 py-2 text-sm font-medium text-gray-700 hover:bg-[#F5F3EE] hover:text-[#24354F] transition"
+                    >
+                      {cat.name}
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
 
+            {/* 2. Wishlist */}
             <Link
               href="/wishlist"
               aria-label="Wishlist"
@@ -94,6 +135,7 @@ export function DesktopNav() {
               )}
             </Link>
 
+            {/* 3. Keranjang */}
             <button
               type="button"
               onClick={openDrawer}
@@ -108,7 +150,35 @@ export function DesktopNav() {
                 </span>
               )}
             </button>
-          </div>
+
+            {/* 4. Orders */}
+            <Link
+              href="/orders"
+              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-semibold transition ${
+                pathname.startsWith("/orders")
+                  ? "bg-[#24354F] text-white"
+                  : "text-gray-700 hover:bg-[#EAE5DC]"
+              }`}
+            >
+              <ClipboardList className="h-4 w-4" />
+              <span>Orders</span>
+            </Link>
+
+            {/* 5. Akun (paling kanan) */}
+            <Link
+              href="/profile"
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-sm font-semibold transition ${
+                pathname.startsWith("/profile") ||
+                pathname.startsWith("/login") ||
+                pathname.startsWith("/register")
+                  ? "border-[#24354F] bg-[#24354F] text-white"
+                  : "border-[#E5E0D5] bg-white text-[#1A2233] hover:border-[#24354F]"
+              }`}
+            >
+              <User className="h-4 w-4" />
+              <span>Akun</span>
+            </Link>
+          </nav>
         </div>
       </header>
 
