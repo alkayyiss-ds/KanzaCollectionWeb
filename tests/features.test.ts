@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { hashPassword, verifyPassword } from "../src/lib/auth/password";
+import { hashPassword, verifyPassword } from "../src/security/password";
 import {
   createUserSessionToken,
   verifyUserSessionToken,
-} from "../src/lib/auth/user-session";
-import { SearchEngine } from "../src/lib/search/search-engine";
-import { SmartRecommender } from "../src/lib/recommendation/recommender";
-import { INITIAL_PRODUCTS } from "../src/lib/catalog/catalog-data";
+} from "../src/security/user-session";
+import { SearchEngine } from "../src/domain/search/search.engine";
+import { SmartRecommender } from "../src/domain/recommendation/recommender";
+import { INITIAL_PRODUCTS } from "../src/data/catalog.data";
 
 describe("Auth & User Session", () => {
   it("hashes and verifies passwords safely with scrypt", () => {

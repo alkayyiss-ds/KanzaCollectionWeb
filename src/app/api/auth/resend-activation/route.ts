@@ -1,10 +1,10 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { prisma } from "@/lib/db/prisma";
-import { hashToken } from "@/lib/auth/password";
-import { sendActivationEmail } from "@/lib/auth/resend-mailer";
-import { checkRateLimit } from "@/lib/security/rate-limit";
+import { prisma } from "@/backend/db/prisma";
+import { hashToken } from "@/security/password";
+import { sendActivationEmail } from "@/backend/integrations/email.mailer";
+import { checkRateLimit } from "@/security/rate-limit";
 
 const resendSchema = z.object({
   email: z.string().trim().toLowerCase().email("Format email tidak valid").max(150),

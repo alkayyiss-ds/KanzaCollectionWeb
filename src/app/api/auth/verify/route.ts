@@ -1,10 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db/prisma";
-import { hashToken } from "@/lib/auth/password";
-import {
-  createUserSessionToken,
-  getUserSessionCookieOptions,
-} from "@/lib/auth/user-session";
+import { prisma } from "@/backend/db/prisma";
+import { hashToken } from "@/security/password";
 
 export async function GET(request: NextRequest) {
   const rawToken = request.nextUrl.searchParams.get("token")?.trim() ?? "";
@@ -34,13 +30,7 @@ export async function GET(request: NextRequest) {
       },
     });
 
-    const sessionToken = createUserSessionToken(user.id);
-    const response = NextResponse.redirect(new URL("/profile?verified=1", request.url));
-    response.cookies.set({
-      ...getUserSessionCookieOptions(),
-      value: sessionToken,
-    });
-    return response;
+    return NextResponse.redirect(new URL("/login?verified=1", request.url));
   } catch {
     return NextResponse.redirect(new URL("/login?error=verify_failed", request.url));
   }

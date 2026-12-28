@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { catalogDb } from "@/lib/catalog/catalog-db";
-import { SearchEngine } from "@/lib/search/search-engine";
-import { SmartRecommender, UserPreferences } from "@/lib/recommendation/recommender";
-import { USER_SESSION_COOKIE, verifyUserSessionToken } from "@/lib/auth/user-session";
-import { prisma } from "@/lib/db/prisma";
+import { catalogDb } from "@/backend/repositories/catalog.repository";
+import { SearchEngine } from "@/domain/search/search.engine";
+import { SmartRecommender, UserPreferences } from "@/domain/recommendation/recommender";
+import { getAuthenticatedUserId } from "@/security/auth";
+import { prisma } from "@/backend/db/prisma";
 
 export const dynamic = "force-dynamic";
 
@@ -19,12 +19,11 @@ export async function GET(request: NextRequest) {
   const hits = SearchEngine.search(filteredPool, q, 12);
 
   let userPreferences: UserPreferences | undefined;
-  const token = request.cookies.get(USER_SESSION_COOKIE)?.value;
-  const session = verifyUserSessionToken(token);
-  if (session) {
+  const userId = await getAuthenticatedUserId();
+  if (userId) {
     const user = await prisma.user
       .findUnique({
-        where: { id: session.userId },
+        where: { id: userId },
         select: { preferences: true },
       })
       .catch(() => null);

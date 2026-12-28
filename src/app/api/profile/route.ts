@@ -1,10 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { prisma } from "@/lib/db/prisma";
-import {
-  USER_SESSION_COOKIE,
-  verifyUserSessionToken,
-} from "@/lib/auth/user-session";
+import { prisma } from "@/backend/db/prisma";
+import { getAuthenticatedUserId } from "@/security/auth";
 
 const profileUpdateSchema = z.object({
   name: z.string().trim().min(2, "Nama minimal 2 karakter").max(100),
@@ -36,15 +33,14 @@ const profileUpdateSchema = z.object({
     .optional(),
 });
 
-export async function GET(request: NextRequest) {
-  const token = request.cookies.get(USER_SESSION_COOKIE)?.value;
-  const session = verifyUserSessionToken(token);
-  if (!session) {
+export async function GET() {
+  const userId = await getAuthenticatedUserId();
+  if (!userId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const user = await prisma.user.findUnique({
-    where: { id: session.userId },
+    where: { id: userId },
     select: {
       id: true,
       name: true,
@@ -69,9 +65,8 @@ export async function GET(request: NextRequest) {
 }
 
 export async function PUT(request: NextRequest) {
-  const token = request.cookies.get(USER_SESSION_COOKIE)?.value;
-  const session = verifyUserSessionToken(token);
-  if (!session) {
+  const userId = await getAuthenticatedUserId();
+  if (!userId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -86,62 +81,58 @@ export async function PUT(request: NextRequest) {
 
   const data = parsed.data;
 
-  const updated = await prisma.$transaction(async (tx) => {
-    const user = await tx.user.update({
-      where: { id: session.userId },
-      data: {
-        name: data.name,
-        phone: data.phone,
-        bio: data.bio || null,
-        avatarColor: data.avatarColor,
-        preferences: data.preferences ?? undefined,
-      },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        phone: true,
-        bio: true,
-        avatarColor: true,
-        preferences: true,
-      },
-    });
-
-    const existingAddr = await tx.address.findFirst({
-      where: { userId: session.userId, isDefault: true },
-    });
-
-    if (existingAddr) {
-      await tx.address.update({
-        where: { id: existingAddr.id },
-        data: {
-          recipientName: data.name,
-          phone: data.phone,
-          fullAddress: data.fullAddress,
-          city: data.city,
-          district: data.district,
-          province: data.province,
-          postalCode: data.postalCode,
-        },
-      });
-    } else {
-      await tx.address.create({
-        data: {
-          userId: session.userId,
-          recipientName: data.name,
-          phone: data.phone,
-          fullAddress: data.fullAddress,
-          city: data.city,
-          district: data.district,
-          province: data.province,
-          postalCode: data.postalCode,
-          isDefault: true,
-        },
-      });
-    }
-
-    return user;
+  const user = await prisma.user.update({
+    where: { id: userId },
+    data: {
+      name: data.name,
+      phone: data.phone,
+      bio: data.bio || null,
+      avatarColor: data.avatarColor,
+      preferences: data.preferences ?? undefined,
+    },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      phone: true,
+      bio: true,
+      avatarColor: true,
+      preferences: true,
+    },
   });
 
-  return NextResponse.json({ saved: true, user: updated });
+  const existingAddr = await prisma.address.findFirst({
+    where: { userId, isDefault: true },
+  });
+
+  if (existingAddr) {
+    await prisma.address.update({
+      where: { id: existingAddr.id },
+      data: {
+        recipientName: data.name,
+        phone: data.phone,
+        fullAddress: data.fullAddress,
+        city: data.city,
+        district: data.district,
+        province: data.province,
+        postalCode: data.postalCode,
+      },
+    });
+  } else {
+    await prisma.address.create({
+      data: {
+        userId,
+        recipientName: data.name,
+        phone: data.phone,
+        fullAddress: data.fullAddress,
+        city: data.city,
+        district: data.district,
+        province: data.province,
+        postalCode: data.postalCode,
+        isDefault: true,
+      },
+    });
+  }
+
+  return NextResponse.json({ saved: true, user });
 }

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { applySecurityHeaders, isSameOriginAllowed } from "@/security/headers";
 
 interface RateBucket {
   count: number;
@@ -48,54 +49,6 @@ function checkProxyRateLimit(
   return { allowed: true, retryAfterSec: 0 };
 }
 
-function isSameOriginAllowed(request: NextRequest): boolean {
-  const origin = request.headers.get("origin");
-  if (!origin) return true; // Non-browser clients or same-origin without Origin header
-
-  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
-  if (!host) return false;
-
-  try {
-    const originHost = new URL(origin).host;
-    return originHost === host;
-  } catch {
-    return false;
-  }
-}
-
-function applySecurityHeaders(response: NextResponse): NextResponse {
-  const csp = [
-    "default-src 'self'",
-    "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
-    "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob: https://images.unsplash.com https://res.cloudinary.com",
-    "font-src 'self' data:",
-    "connect-src 'self'",
-    "frame-ancestors 'none'",
-    "base-uri 'self'",
-    "form-action 'self'",
-  ].join("; ");
-
-  response.headers.set("Content-Security-Policy", csp);
-  response.headers.set("X-Content-Type-Options", "nosniff");
-  response.headers.set("X-Frame-Options", "DENY");
-  response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
-  response.headers.set(
-    "Permissions-Policy",
-    "camera=(), microphone=(), geolocation=(), interest-cohort=()"
-  );
-  response.headers.set("X-DNS-Prefetch-Control", "off");
-
-  if (process.env.NODE_ENV === "production") {
-    response.headers.set(
-      "Strict-Transport-Security",
-      "max-age=31536000; includeSubDomains"
-    );
-  }
-
-  return response;
-}
-
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -104,7 +57,6 @@ export function proxy(request: NextRequest) {
       pathname.startsWith("/api/webhooks/") ||
       pathname.startsWith("/api/telegram/");
 
-    // Layer 1a: CSRF / Same-Origin guard for browser-facing state-changing endpoints
     const isMutating = ["POST", "PUT", "PATCH", "DELETE"].includes(request.method);
     if (isMutating && !isExternalWebhook && !isSameOriginAllowed(request)) {
       return applySecurityHeaders(
@@ -112,7 +64,6 @@ export function proxy(request: NextRequest) {
       );
     }
 
-    // Layer 1b: Payload size guard (1 MB max for JSON APIs)
     const contentLength = Number(request.headers.get("content-length") ?? "0");
     if (Number.isFinite(contentLength) && contentLength > 1024 * 1024) {
       return applySecurityHeaders(
@@ -120,11 +71,14 @@ export function proxy(request: NextRequest) {
       );
     }
 
-    // Layer 1c: Rate limiting per IP & route group
     const ip = getClientIp(request);
     const isCheckout = pathname === "/api/checkout";
     const limit = isCheckout ? 12 : isExternalWebhook ? 60 : 40;
-    const rl = checkProxyRateLimit(`${ip}:${isCheckout ? "checkout" : "api"}`, limit, 60_000);
+    const rl = checkProxyRateLimit(
+      `${ip}:${isCheckout ? "checkout" : "api"}`,
+      limit,
+      60_000
+    );
 
     if (!rl.allowed) {
       const res = NextResponse.json(

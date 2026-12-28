@@ -4,19 +4,19 @@ import {
   calculateOrderTotal,
   calculatePriceDisplay,
   formatRupiah,
-} from "../src/lib/pricing/pricing";
+} from "../src/domain/pricing/pricing.service";
 import {
   parsePriceInput,
   parseSizeAndStockInput,
   validatePromoAgainstOriginal,
-} from "../src/lib/telegram/telegram-parser";
-import { verifyMidtransSignature } from "../src/lib/payment/payment-security";
+} from "../src/domain/telegram/telegram.parser";
+import { verifyMidtransSignature } from "../src/security/payment-signature";
 import {
   advanceTelegramSession,
   clearTelegramSession,
   isAuthorizedTelegramUser,
   startOrAppendPhotoSession,
-} from "../src/lib/telegram/telegram-session";
+} from "../src/backend/telegram/telegram.session";
 
 describe("Pricing & Order Calculations", () => {
   it("formats Rupiah cleanly", () => {

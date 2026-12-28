@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { prisma } from "@/lib/db/prisma";
-import { redisCache } from "@/lib/cache/redis";
+import { prisma } from "@/backend/db/prisma";
+import { redisCache } from "@/backend/cache/redis";
 
 export const dynamic = "force-dynamic";
 

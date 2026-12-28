@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
-import { DesktopNav } from "@/components/layout/DesktopNav";
-import { StoreFooter } from "@/components/layout/StoreFooter";
+import { DesktopNav } from "@/frontend/components/layout/DesktopNav";
+import { StoreFooter } from "@/frontend/components/layout/StoreFooter";
+import { AccountSync } from "@/frontend/components/layout/AccountSync";
 
 const plusJakarta = Plus_Jakarta_Sans({
   variable: "--font-sans",
@@ -24,6 +25,7 @@ export default function RootLayout({
   return (
     <html lang="id" className={`${plusJakarta.variable} h-full antialiased`}>
       <body className="min-h-dvh bg-[#F5F3EE] text-[#1A2233] font-sans flex flex-col selection:bg-[#24354F] selection:text-white">
+        <AccountSync />
         <DesktopNav />
         <main className="flex-1 w-full relative overflow-x-hidden">
           {children}

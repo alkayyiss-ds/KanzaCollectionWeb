@@ -4,11 +4,11 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { Trash2, Minus, Plus, ShieldCheck, Lock } from "lucide-react";
-import { useCartStore } from "@/store/cart-store";
-import { formatRupiah } from "@/lib/pricing/pricing";
-import { BottomNav } from "@/components/layout/BottomNav";
-import { MobilePageHeader } from "@/components/layout/MobilePageHeader";
-import { EmptyState } from "@/components/layout/EmptyState";
+import { useCartStore } from "@/frontend/store/cart.store";
+import { formatRupiah } from "@/domain/pricing/pricing.service";
+import { BottomNav } from "@/frontend/components/layout/BottomNav";
+import { MobilePageHeader } from "@/frontend/components/layout/MobilePageHeader";
+import { EmptyState } from "@/frontend/components/layout/EmptyState";
 
 export default function CartPage() {
   const items = useCartStore((s) => s.items);

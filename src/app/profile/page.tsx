@@ -1,14 +1,10 @@
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { prisma } from "@/lib/db/prisma";
-import {
-  USER_SESSION_COOKIE,
-  verifyUserSessionToken,
-} from "@/lib/auth/user-session";
-import { BottomNav } from "@/components/layout/BottomNav";
-import { MobilePageHeader } from "@/components/layout/MobilePageHeader";
-import { ProfileClient, ProfileData } from "@/components/profile/ProfileClient";
-import { UserPreferences } from "@/lib/recommendation/recommender";
+import { prisma } from "@/backend/db/prisma";
+import { getAuthenticatedUserId } from "@/security/auth";
+import { BottomNav } from "@/frontend/components/layout/BottomNav";
+import { MobilePageHeader } from "@/frontend/components/layout/MobilePageHeader";
+import { ProfileClient, ProfileData } from "@/frontend/components/profile/ProfileClient";
+import { UserPreferences } from "@/domain/recommendation/recommender";
 
 export const dynamic = "force-dynamic";
 
@@ -18,16 +14,14 @@ interface ProfilePageProps {
 
 export default async function ProfilePage({ searchParams }: ProfilePageProps) {
   const { verified } = await searchParams;
-  const cookieStore = await cookies();
-  const token = cookieStore.get(USER_SESSION_COOKIE)?.value;
-  const session = verifyUserSessionToken(token);
+  const userId = await getAuthenticatedUserId();
 
-  if (!session) {
+  if (!userId) {
     redirect("/login");
   }
 
   const user = await prisma.user.findUnique({
-    where: { id: session.userId },
+    where: { id: userId },
     select: {
       id: true,
       name: true,
@@ -58,7 +52,7 @@ export default async function ProfilePage({ searchParams }: ProfilePageProps) {
     bio: user.bio ?? "",
     avatarColor: user.avatarColor ?? "#24354F",
     fullAddress: defaultAddr?.fullAddress ?? "",
-    city: defaultAddr?.city ?? "Jakarta",
+    city: defaultAddr?.city ?? "Kota Jakarta Pusat",
     province: defaultAddr?.province ?? "DKI Jakarta",
     postalCode: defaultAddr?.postalCode ?? "10110",
     preferredCategories: prefs.preferredCategories ?? [],
@@ -71,7 +65,7 @@ export default async function ProfilePage({ searchParams }: ProfilePageProps) {
     <div className="min-h-dvh bg-[#F5F3EE] pb-28 md:pb-12">
       <MobilePageHeader title="Profil Saya" />
 
-      <div className="mx-auto max-w-3xl px-4 mt-4 md:px-6 md:pt-8 md:mt-0 lg:px-8">
+      <div className="mx-auto max-w-7xl px-4 mt-4 md:px-6 md:pt-8 md:mt-0 lg:px-8">
         <ProfileClient
           initialProfile={initialProfile}
           justVerified={verified === "1"}

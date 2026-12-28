@@ -1,17 +1,8 @@
-import { cookies } from "next/headers";
-import { prisma } from "@/lib/db/prisma";
-import { BottomNav } from "@/components/layout/BottomNav";
-import { MobilePageHeader } from "@/components/layout/MobilePageHeader";
-import { OrdersClient, OrderView } from "@/components/orders/OrdersClient";
-import {
-  ORDER_SESSION_COOKIE,
-  verifyOrderSessionToken,
-} from "@/lib/security/order-session";
-import {
-  USER_SESSION_COOKIE,
-  verifyUserSessionToken,
-} from "@/lib/auth/user-session";
-import { maskPhone } from "@/lib/security/crypto";
+import { OrderService } from "@/backend/services/order.service";
+import { BottomNav } from "@/frontend/components/layout/BottomNav";
+import { MobilePageHeader } from "@/frontend/components/layout/MobilePageHeader";
+import { OrdersClient, OrderView } from "@/frontend/components/orders/OrdersClient";
+import { getAuthenticatedUserId } from "@/security/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -21,50 +12,13 @@ interface OrdersPageProps {
 
 export default async function OrdersPage({ searchParams }: OrdersPageProps) {
   const { created } = await searchParams;
-  const cookieStore = await cookies();
-  const sessionToken = cookieStore.get(ORDER_SESSION_COOKIE)?.value;
-  const authorizedOrderNumbers = verifyOrderSessionToken(sessionToken);
-  const userSession = verifyUserSessionToken(
-    cookieStore.get(USER_SESSION_COOKIE)?.value
-  );
+  const userId = await getAuthenticatedUserId();
 
   let orderViews: OrderView[] = [];
-  if (authorizedOrderNumbers.length > 0 || userSession) {
-    try {
-      const orConditions = [
-        ...(authorizedOrderNumbers.length > 0
-          ? [{ orderNumber: { in: authorizedOrderNumbers } }]
-          : []),
-        ...(userSession ? [{ userId: userSession.userId }] : []),
-      ];
-      const rows = await prisma.order.findMany({
-        where: {
-          OR: orConditions,
-        },
-        orderBy: { createdAt: "desc" },
-        take: 20,
-        include: { items: true },
-      });
-      orderViews = rows.map((r) => ({
-        id: r.id,
-        orderNumber: r.orderNumber,
-        guestName: r.guestName,
-        guestPhone: maskPhone(r.guestPhone),
-        totalAmount: r.totalAmount,
-        shippingCost: r.shippingCost,
-        status: r.status,
-        createdAtIso: r.createdAt.toISOString(),
-        items: r.items.map((i) => ({
-          id: i.id,
-          productNameSnapshot: i.productNameSnapshot,
-          variantSnapshot: i.variantSnapshot,
-          priceAtPurchase: i.priceAtPurchase,
-          quantity: i.quantity,
-        })),
-      }));
-    } catch {
-      orderViews = [];
-    }
+  try {
+    orderViews = await OrderService.listUserOrders(userId);
+  } catch {
+    orderViews = [];
   }
 
   return (

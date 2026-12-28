@@ -1,10 +1,10 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { prisma } from "@/lib/db/prisma";
-import { hashPassword, hashToken } from "@/lib/auth/password";
-import { sendActivationEmail } from "@/lib/auth/resend-mailer";
-import { checkRateLimit } from "@/lib/security/rate-limit";
+import { prisma } from "@/backend/db/prisma";
+import { hashPassword, hashToken } from "@/security/password";
+import { sendActivationEmail } from "@/backend/integrations/email.mailer";
+import { checkRateLimit } from "@/security/rate-limit";
 
 const registerSchema = z.object({
   email: z
@@ -101,7 +101,7 @@ export async function POST(request: NextRequest) {
         emailSent: mailResult.sent,
         message: mailResult.sent
           ? "Link aktivasi telah dikirim ke Gmail Anda. Cek Inbox atau folder Spam."
-          : "Akun dibuat, namun RESEND_API_KEY belum aktif di server. Anda dapat mengirim ulang aktivasi setelah konfigurasi.",
+          : "Akun dibuat, namun layanan email (BREVO_API_KEY / RESEND_API_KEY) belum dikonfigurasi di server.",
       },
       { status: 201 }
     );

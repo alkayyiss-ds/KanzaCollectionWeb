@@ -1,7 +1,7 @@
-import { catalogDb } from "@/lib/catalog/catalog-db";
-import { BottomNav } from "@/components/layout/BottomNav";
-import { MobilePageHeader } from "@/components/layout/MobilePageHeader";
-import { WishlistClient } from "@/components/wishlist/WishlistClient";
+import { catalogDb } from "@/backend/repositories/catalog.repository";
+import { BottomNav } from "@/frontend/components/layout/BottomNav";
+import { MobilePageHeader } from "@/frontend/components/layout/MobilePageHeader";
+import { WishlistClient } from "@/frontend/components/wishlist/WishlistClient";
 
 export const dynamic = "force-dynamic";
 

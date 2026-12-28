@@ -3,8 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Mail, Lock, User, RefreshCw, CheckCircle2 } from "lucide-react";
-import { BottomNav } from "@/components/layout/BottomNav";
-import { MobilePageHeader } from "@/components/layout/MobilePageHeader";
+import { BottomNav } from "@/frontend/components/layout/BottomNav";
+import { MobilePageHeader } from "@/frontend/components/layout/MobilePageHeader";
 
 export default function RegisterPage() {
   const [name, setName] = useState("");

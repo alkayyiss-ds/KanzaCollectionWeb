@@ -3,14 +3,16 @@
 import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { signIn } from "next-auth/react";
 import { Mail, Lock, RefreshCw, ArrowRight } from "lucide-react";
-import { BottomNav } from "@/components/layout/BottomNav";
-import { MobilePageHeader } from "@/components/layout/MobilePageHeader";
+import { BottomNav } from "@/frontend/components/layout/BottomNav";
+import { MobilePageHeader } from "@/frontend/components/layout/MobilePageHeader";
 
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const urlError = searchParams.get("error");
+  const isJustVerified = searchParams.get("verified") === "1";
   const rawNext = searchParams.get("next") ?? "";
   const safeNext =
     rawNext.startsWith("/") && !rawNext.startsWith("//") ? rawNext : "/profile";
@@ -26,7 +28,11 @@ function LoginForm() {
       ? "Tautan aktivasi tidak valid."
       : null
   );
-  const [infoMsg, setInfoMsg] = useState<string | null>(null);
+  const [infoMsg, setInfoMsg] = useState<string | null>(
+    isJustVerified
+      ? "Akun Gmail Anda berhasil diaktivasi! Silakan masuk untuk melengkapi profil."
+      : null
+  );
   const [needsActivationEmail, setNeedsActivationEmail] = useState<string | null>(
     null
   );
@@ -38,22 +44,25 @@ function LoginForm() {
     setInfoMsg(null);
 
     try {
-      const res = await fetch("/api/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
+      const res = await signIn("credentials", {
+        email: email.trim().toLowerCase(),
+        password,
+        redirect: false,
       });
-      const data = await res.json();
 
-      if (!res.ok) {
-        setErrorMsg(data.error ?? "Login gagal.");
-        if (data.needsActivation) {
-          setNeedsActivationEmail(data.email ?? email);
+      if (res?.error) {
+        if (res.code === "email_not_verified") {
+          setErrorMsg(
+            "Akun belum diaktivasi. Silakan cek Gmail Anda atau kirim ulang link aktivasi."
+          );
+          setNeedsActivationEmail(email.trim().toLowerCase());
+        } else {
+          setErrorMsg("Email atau password salah.");
         }
         return;
       }
 
-      router.push(data.needsOnboarding ? "/profile" : safeNext);
+      router.push(safeNext);
       router.refresh();
     } catch {
       setErrorMsg("Kesalahan jaringan. Silakan coba lagi.");
@@ -96,7 +105,7 @@ function LoginForm() {
     <div className="mx-auto max-w-md rounded-3xl border border-[#E5E0D5] bg-white p-6 shadow-xs">
       <div className="mb-6 text-center">
         <span className="inline-block rounded-full bg-[#F7D3B5] px-3 py-1 text-[11px] font-bold text-[#1A2233]">
-          Akun Pelanggan Gmail
+          Auth.js • Akun Pelanggan Gmail
         </span>
         <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-[#1A2233]">
           Masuk ke Kanza Collection

@@ -7,10 +7,10 @@ import {
   clearTelegramSession,
   isAuthorizedTelegramUser,
   startOrAppendPhotoSession,
-} from "@/lib/telegram/telegram-session";
-import { syncNewProductToWorkspace } from "@/lib/integrations/google-workspace";
-import { prisma } from "@/lib/db/prisma";
-import { timingSafeEqualStrings } from "@/lib/security/crypto";
+} from "@/backend/telegram/telegram.session";
+import { syncNewProductToWorkspace } from "@/backend/integrations/google-workspace.client";
+import { prisma } from "@/backend/db/prisma";
+import { timingSafeEqualStrings } from "@/security/crypto";
 
 const telegramUpdateSchema = z.object({
   message: z

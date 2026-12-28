@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { maskPhone, timingSafeEqualStrings } from "../src/lib/security/crypto";
+import { maskPhone, timingSafeEqualStrings } from "../src/security/crypto";
 import {
   appendOrderToSessionToken,
   createOrderSessionToken,
   verifyOrderSessionToken,
-} from "../src/lib/security/order-session";
-import { checkRateLimit } from "../src/lib/security/rate-limit";
-import { verifyMidtransSignature } from "../src/lib/payment/payment-security";
+} from "../src/security/order-session";
+import { checkRateLimit } from "../src/security/rate-limit";
+import { verifyMidtransSignature } from "../src/security/payment-signature";
 
 describe("Security Layer: Crypto & PII Masking", () => {
   it("compares strings in constant time and rejects mismatches or empties", () => {

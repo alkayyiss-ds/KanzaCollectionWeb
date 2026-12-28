@@ -1,16 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { prisma } from "@/lib/db/prisma";
-import { syncPaidOrderToWorkspace } from "@/lib/integrations/google-workspace";
-import {
-  ORDER_SESSION_COOKIE,
-  verifyOrderSessionToken,
-} from "@/lib/security/order-session";
-import {
-  USER_SESSION_COOKIE,
-  verifyUserSessionToken,
-} from "@/lib/auth/user-session";
-import { checkRateLimit } from "@/lib/security/rate-limit";
+import { prisma } from "@/backend/db/prisma";
+import { OrderService } from "@/backend/services/order.service";
+import { getAuthenticatedUserId } from "@/security/auth";
+import { checkRateLimit } from "@/security/rate-limit";
 
 const orderNumberSchema = z
   .string()
@@ -55,12 +48,13 @@ export async function POST(
     }
     const orderNumber = parsedOrderNumber.data;
 
-    // Authorization: caller must possess a valid signed order cookie OR own the order via user session
-    const sessionToken = request.cookies.get(ORDER_SESSION_COOKIE)?.value;
-    const authorizedOrders = verifyOrderSessionToken(sessionToken);
-    const userSession = verifyUserSessionToken(
-      request.cookies.get(USER_SESSION_COOKIE)?.value
-    );
+    const authUserId = await getAuthenticatedUserId();
+    if (!authUserId) {
+      return NextResponse.json(
+        { error: "Silakan login terlebih dahulu." },
+        { status: 401 }
+      );
+    }
 
     const order = await prisma.order.findUnique({
       where: { orderNumber },
@@ -74,9 +68,7 @@ export async function POST(
       );
     }
 
-    const ownsByCookie = authorizedOrders.includes(orderNumber);
-    const ownsByUser = Boolean(userSession && order.userId === userSession.userId);
-    if (!ownsByCookie && !ownsByUser) {
+    if (order.userId !== authUserId) {
       return NextResponse.json(
         { error: "Anda tidak memiliki akses ke pesanan ini." },
         { status: 403 }
@@ -105,47 +97,11 @@ export async function POST(
       );
     }
 
-    const paidAt = new Date();
-
-    const updated = await prisma.$transaction(async (tx) => {
-      const res = await tx.order.updateMany({
-        where: { id: order.id, status: "PENDING" },
-        data: { status: "PAID" },
-      });
-      if (res.count === 0) return false;
-
-      await tx.payment.updateMany({
-        where: { orderId: order.id },
-        data: { status: "PAID", paidAt },
-      });
-      return true;
-    });
-
-    if (!updated) {
-      return NextResponse.json({
-        orderNumber: order.orderNumber,
-        status: "PAID",
-        alreadyPaid: true,
-      });
-    }
-
-    const itemsSummary = order.items
-      .map((i) => `${i.productNameSnapshot} (${i.variantSnapshot}) x${i.quantity}`)
-      .join("; ");
-
-    await syncPaidOrderToWorkspace({
-      orderNumber: order.orderNumber,
-      customerName: order.guestName,
-      totalAmount: order.totalAmount,
-      shippingCost: order.shippingCost,
-      courierCode: order.courierCode,
-      itemsSummary,
-      paidAtIso: paidAt.toISOString(),
-    }).catch(() => {});
-
+    const settled = await OrderService.settlePayment(order.id, order);
     return NextResponse.json({
       orderNumber: order.orderNumber,
       status: "PAID",
+      ...(!settled ? { alreadyPaid: true } : {}),
     });
   } catch {
     return NextResponse.json(

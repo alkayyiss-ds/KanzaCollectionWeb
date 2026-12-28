@@ -1,9 +1,8 @@
-import { cookies } from "next/headers";
-import { catalogDb } from "@/lib/catalog/catalog-db";
-import { HomeClient } from "@/components/home/HomeClient";
-import { USER_SESSION_COOKIE, verifyUserSessionToken } from "@/lib/auth/user-session";
-import { prisma } from "@/lib/db/prisma";
-import { UserPreferences } from "@/lib/recommendation/recommender";
+import { catalogDb } from "@/backend/repositories/catalog.repository";
+import { HomeClient } from "@/frontend/components/home/HomeClient";
+import { getAuthenticatedUserId } from "@/security/auth";
+import { prisma } from "@/backend/db/prisma";
+import { UserPreferences } from "@/domain/recommendation/recommender";
 
 export const dynamic = "force-dynamic";
 
@@ -12,18 +11,16 @@ interface HomePageProps {
 }
 
 export default async function HomePage({ searchParams }: HomePageProps) {
-  const cookieStore = await cookies();
-  const token = cookieStore.get(USER_SESSION_COOKIE)?.value;
-  const session = verifyUserSessionToken(token);
+  const userId = await getAuthenticatedUserId();
 
   const [{ category }, products, categories, userRow] = await Promise.all([
     searchParams,
     catalogDb.getPublishedProducts(),
     catalogDb.getCategories(),
-    session
+    userId
       ? prisma.user
           .findUnique({
-            where: { id: session.userId },
+            where: { id: userId },
             select: { name: true, preferences: true },
           })
           .catch(() => null)
