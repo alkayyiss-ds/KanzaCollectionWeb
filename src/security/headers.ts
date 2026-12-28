@@ -21,16 +21,18 @@ export function isSameOriginAllowed(request: NextRequest): boolean {
  * Applies Defense-in-Depth HTTP security headers to every response.
  */
 export function applySecurityHeaders(response: NextResponse): NextResponse {
+  const isDev = process.env.NODE_ENV !== "production";
   const csp = [
     "default-src 'self'",
-    "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+    `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""} https://app.sandbox.midtrans.com https://app.midtrans.com`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https://images.unsplash.com https://res.cloudinary.com",
     "font-src 'self' data:",
-    "connect-src 'self'",
+    "connect-src 'self' https://app.sandbox.midtrans.com https://app.midtrans.com",
+    "frame-src 'self' https://app.sandbox.midtrans.com https://app.midtrans.com",
     "frame-ancestors 'none'",
     "base-uri 'self'",
-    "form-action 'self'",
+    "form-action 'self' https://app.sandbox.midtrans.com https://app.midtrans.com",
   ].join("; ");
 
   response.headers.set("Content-Security-Policy", csp);
@@ -43,7 +45,7 @@ export function applySecurityHeaders(response: NextResponse): NextResponse {
   );
   response.headers.set("X-DNS-Prefetch-Control", "off");
 
-  if (process.env.NODE_ENV === "production") {
+  if (!isDev) {
     response.headers.set(
       "Strict-Transport-Security",
       "max-age=31536000; includeSubDomains"

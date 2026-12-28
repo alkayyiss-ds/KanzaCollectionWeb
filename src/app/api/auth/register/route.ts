@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/backend/db/prisma";
-import { hashPassword, hashToken } from "@/security/password";
+import { hashPassword, hashToken, verifyPassword } from "@/security/password";
 import { sendActivationEmail } from "@/backend/integrations/email.mailer";
 import { checkRateLimit } from "@/security/rate-limit";
 
@@ -31,14 +31,15 @@ const registerSchema = z.object({
 export async function POST(request: NextRequest) {
   try {
     const clientIp =
-      request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
-      request.headers.get("x-real-ip") ??
+      request.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() ??
+      request.headers.get("x-real-ip")?.trim() ??
+      request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() ??
       "unknown";
-    const rl = await checkRateLimit(`auth-register:${clientIp}`, 10, 300);
-    if (!rl.allowed) {
+    const ipRl = await checkRateLimit(`auth-register:${clientIp}`, 10, 300);
+    if (!ipRl.allowed) {
       return NextResponse.json(
         { error: "Terlalu banyak percobaan pendaftaran. Coba lagi sebentar." },
-        { status: 429, headers: { "Retry-After": String(rl.resetInSeconds) } }
+        { status: 429, headers: { "Retry-After": String(ipRl.resetInSeconds) } }
       );
     }
 
@@ -52,6 +53,14 @@ export async function POST(request: NextRequest) {
     }
 
     const { email, password, name } = parsed.data;
+    const emailRl = await checkRateLimit(`auth-register-email:${email}`, 3, 600);
+    if (!emailRl.allowed) {
+      return NextResponse.json(
+        { error: "Terlalu banyak permintaan untuk email ini. Coba lagi beberapa menit." },
+        { status: 429, headers: { "Retry-After": String(emailRl.resetInSeconds) } }
+      );
+    }
+
     const existing = await prisma.user.findUnique({ where: { email } });
 
     if (existing?.emailVerifiedAt) {
@@ -64,14 +73,27 @@ export async function POST(request: NextRequest) {
     const rawToken = crypto.randomBytes(32).toString("hex");
     const activationTokenHash = hashToken(rawToken);
     const activationExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
-    const passwordHash = hashPassword(password);
 
     if (existing) {
+      const stillPending =
+        existing.activationExpiresAt && existing.activationExpiresAt > new Date();
+      const sameOwner = verifyPassword(password, existing.passwordHash);
+
+      // Prevent overwriting an unverified account's credentials while its activation window is active
+      if (stillPending && !sameOwner) {
+        return NextResponse.json(
+          {
+            error:
+              "Email ini sedang menunggu aktivasi. Gunakan menu Kirim Ulang Aktivasi atau coba lagi setelah tautan kedaluwarsa.",
+          },
+          { status: 409 }
+        );
+      }
+
       await prisma.user.update({
         where: { id: existing.id },
         data: {
-          name,
-          passwordHash,
+          ...(sameOwner ? {} : { name, passwordHash: hashPassword(password) }),
           activationTokenHash,
           activationExpiresAt,
         },
@@ -81,7 +103,7 @@ export async function POST(request: NextRequest) {
         data: {
           name,
           email,
-          passwordHash,
+          passwordHash: hashPassword(password),
           activationTokenHash,
           activationExpiresAt,
         },
@@ -101,7 +123,7 @@ export async function POST(request: NextRequest) {
         emailSent: mailResult.sent,
         message: mailResult.sent
           ? "Link aktivasi telah dikirim ke Gmail Anda. Cek Inbox atau folder Spam."
-          : "Akun dibuat, namun layanan email (BREVO_API_KEY / RESEND_API_KEY) belum dikonfigurasi di server.",
+          : "Akun dibuat, namun layanan email aktivasi belum aktif atau mengalami gangguan sementara.",
       },
       { status: 201 }
     );

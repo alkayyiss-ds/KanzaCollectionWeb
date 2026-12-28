@@ -2,6 +2,15 @@ import crypto from "node:crypto";
 import { prisma } from "@/backend/db/prisma";
 import { redisCache } from "@/backend/cache/redis";
 import { PricingService } from "@/domain/pricing/pricing.service";
+import { MidtransClient } from "@/backend/integrations/midtrans.client";
+import { OrderService } from "@/backend/services/order.service";
+
+export const COURIER_SHIPPING_RATES: Record<string, number> = {
+  JNE_REG: 18000,
+  SICEPAT_REG: 16000,
+  JNE_YES: 30000,
+  INSTANT: 35000,
+};
 
 export interface CheckoutItemInput {
   readonly variantId: string;
@@ -10,9 +19,13 @@ export interface CheckoutItemInput {
 
 export interface CheckoutInput {
   readonly userId: string;
+  readonly customerEmail?: string;
   readonly customerName: string;
   readonly customerPhone: string;
   readonly shippingAddress: string;
+  readonly city?: string;
+  readonly province?: string;
+  readonly postalCode?: string;
   readonly courierCode: string;
   readonly items: readonly CheckoutItemInput[];
   readonly idempotencyKey?: string | null;
@@ -24,6 +37,8 @@ export interface CheckoutResult {
   readonly totalAmount: number;
   readonly expiresInMinutes: number;
   readonly paymentUrl: string;
+  readonly snapToken?: string;
+  readonly paymentProvider: "MIDTRANS" | "QRIS_DEMO";
 }
 
 export class CheckoutServiceError extends Error {
@@ -49,16 +64,25 @@ export class CheckoutService {
       }
     }
 
-    const shippingCost = 18000;
+    // Reclaim stock from expired pending orders before validating inventory
+    await OrderService.releaseExpiredPendingOrders().catch(() => 0);
+
+    const shippingCost =
+      COURIER_SHIPPING_RATES[input.courierCode] ?? COURIER_SHIPPING_RATES.JNE_REG;
     const orderNumber = `KNZ-${Date.now().toString(36).toUpperCase()}-${crypto
       .randomBytes(2)
       .toString("hex")
       .toUpperCase()}`;
     const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
-    const paymentUrl = `${appUrl}/orders?created=${encodeURIComponent(orderNumber)}`;
+    const fallbackPaymentUrl = `${appUrl}/orders?created=${encodeURIComponent(
+      orderNumber
+    )}`;
+    const useMidtrans =
+      (process.env.PAYMENT_PROVIDER ?? "MIDTRANS") === "MIDTRANS" &&
+      MidtransClient.isConfigured();
 
-    const createdOrder = await prisma.$transaction(async (tx) => {
-      const preparedItems: {
+    const { createdOrder, preparedItems } = await prisma.$transaction(async (tx) => {
+      const itemsToCreate: {
         variantId: string;
         productNameSnapshot: string;
         variantSnapshot: string;
@@ -104,7 +128,7 @@ export class CheckoutService {
           variant.product.promoPrice
         );
 
-        preparedItems.push({
+        itemsToCreate.push({
           variantId: variant.id,
           productNameSnapshot: variant.product.name,
           variantSnapshot: `${variant.size} • ${variant.color}`,
@@ -114,7 +138,7 @@ export class CheckoutService {
       }
 
       const totals = PricingService.calculateOrderTotal(
-        preparedItems.map((i) => ({
+        itemsToCreate.map((i) => ({
           unitPrice: i.priceAtPurchase,
           quantity: i.quantity,
         })),
@@ -124,39 +148,93 @@ export class CheckoutService {
 
       const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
 
-      return tx.order.create({
+      const order = await tx.order.create({
         data: {
           orderNumber,
           userId: input.userId,
           guestName: input.customerName,
           guestPhone: input.customerPhone,
-          shippingSnapshot: { address: input.shippingAddress },
+          guestEmail: input.customerEmail ?? null,
+          shippingSnapshot: {
+            address: input.shippingAddress,
+            ...(input.city ? { city: input.city } : {}),
+            ...(input.province ? { province: input.province } : {}),
+            ...(input.postalCode ? { postalCode: input.postalCode } : {}),
+          },
           courierCode: input.courierCode,
           shippingCost,
           discountAmount: totals.discountAmount,
           totalAmount: totals.totalAmount,
           status: "PENDING",
           expiresAt,
-          items: { create: preparedItems },
+          items: { create: itemsToCreate },
           payment: {
             create: {
-              provider: process.env.PAYMENT_PROVIDER ?? "QRIS_DEMO",
-              paymentMethod: "QRIS",
-              paymentUrl,
+              provider: useMidtrans ? "MIDTRANS" : "QRIS_DEMO",
+              paymentMethod: useMidtrans ? "SNAP" : "QRIS",
+              paymentUrl: fallbackPaymentUrl,
               idempotencyKey: input.idempotencyKey ?? crypto.randomUUID(),
               status: "PENDING",
             },
           },
         },
       });
+
+      // Clear user's persisted DB cart atomically inside checkout transaction
+      await tx.cartItem.deleteMany({
+        where: { userId: input.userId },
+      });
+
+      return { createdOrder: order, preparedItems: itemsToCreate };
     });
+
+    let finalPaymentUrl = fallbackPaymentUrl;
+    let snapToken: string | undefined;
+    let paymentProvider: "MIDTRANS" | "QRIS_DEMO" = "QRIS_DEMO";
+
+    if (useMidtrans) {
+      const snap = await MidtransClient.createSnapTransaction({
+        orderNumber: createdOrder.orderNumber,
+        totalAmount: createdOrder.totalAmount,
+        shippingCost: createdOrder.shippingCost,
+        customerName: input.customerName,
+        customerPhone: input.customerPhone,
+        customerEmail: input.customerEmail,
+        items: preparedItems.map((i) => ({
+          id: i.variantId,
+          price: i.priceAtPurchase,
+          quantity: i.quantity,
+          name: `${i.productNameSnapshot} (${i.variantSnapshot})`,
+        })),
+        finishUrl: fallbackPaymentUrl,
+      });
+
+      if (snap) {
+        finalPaymentUrl = snap.redirectUrl;
+        snapToken = snap.token;
+        paymentProvider = "MIDTRANS";
+
+        await prisma.payment
+          .updateMany({
+            where: { orderId: createdOrder.id },
+            data: {
+              provider: "MIDTRANS",
+              snapToken: snap.token,
+              paymentUrl: snap.redirectUrl,
+            },
+          })
+          .catch(() => {});
+      }
+    }
 
     const result: CheckoutResult = {
       orderNumber: createdOrder.orderNumber,
       status: createdOrder.status,
       totalAmount: createdOrder.totalAmount,
       expiresInMinutes: 15,
-      paymentUrl,
+      paymentUrl: finalPaymentUrl,
+      ...(snapToken ? { snapToken } : {}),
+      paymentProvider,
     };
 
     if (input.idempotencyKey) {

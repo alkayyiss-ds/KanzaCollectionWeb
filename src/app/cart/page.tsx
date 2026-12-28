@@ -3,12 +3,19 @@
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Trash2, Minus, Plus, ShieldCheck, Lock } from "lucide-react";
+import { Trash2, Minus, Plus, ShieldCheck, Lock, ExternalLink } from "lucide-react";
 import { useCartStore } from "@/frontend/store/cart.store";
 import { formatRupiah } from "@/domain/pricing/pricing.service";
 import { BottomNav } from "@/frontend/components/layout/BottomNav";
 import { MobilePageHeader } from "@/frontend/components/layout/MobilePageHeader";
 import { EmptyState } from "@/frontend/components/layout/EmptyState";
+
+const COURIER_OPTIONS = [
+  { code: "SICEPAT_REG", label: "SiCepat Reguler", cost: 16000 },
+  { code: "JNE_REG", label: "JNE Reguler", cost: 18000 },
+  { code: "JNE_YES", label: "JNE YES (1 Hari)", cost: 30000 },
+  { code: "INSTANT", label: "Kurir Instan", cost: 35000 },
+] as const;
 
 export default function CartPage() {
   const items = useCartStore((s) => s.items);
@@ -19,27 +26,47 @@ export default function CartPage() {
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [shippingAddress, setShippingAddress] = useState("");
+  const [city, setCity] = useState("");
+  const [province, setProvince] = useState("");
+  const [postalCode, setPostalCode] = useState("");
+  const [courierCode, setCourierCode] = useState<string>("JNE_REG");
   const [authChecked, setAuthChecked] = useState(false);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     let active = true;
-    fetch("/api/profile")
-      .then(async (res) => {
+    fetch("/api/auth/session", { cache: "no-store" })
+      .then(async (sessionRes) => {
         if (!active) return;
-        if (!res.ok) {
+        if (!sessionRes.ok) {
           setIsLoggedIn(false);
           return;
         }
-        const data = await res.json();
+        const sessionData = (await sessionRes.json()) as {
+          user?: { id?: string };
+        } | null;
+        if (!sessionData?.user?.id) {
+          setIsLoggedIn(false);
+          return;
+        }
+
+        setIsLoggedIn(true);
+        const profileRes = await fetch("/api/profile");
+        if (!active || !profileRes.ok) return;
+
+        const data = await profileRes.json();
         const u = data.user;
         if (u) {
-          setIsLoggedIn(true);
           if (u.name) setCustomerName((prev) => prev || u.name);
           if (u.phone) setCustomerPhone((prev) => prev || u.phone);
-          const addr = u.addresses?.[0]?.fullAddress;
-          if (addr) setShippingAddress((prev) => prev || addr);
+          const addr = u.addresses?.[0];
+          if (addr?.fullAddress) {
+            setShippingAddress((prev) => prev || addr.fullAddress);
+          }
+          if (addr?.city) setCity((prev) => prev || addr.city);
+          if (addr?.province) setProvince((prev) => prev || addr.province);
+          if (addr?.postalCode) setPostalCode((prev) => prev || addr.postalCode);
         }
       })
       .catch(() => {
@@ -52,10 +79,12 @@ export default function CartPage() {
       active = false;
     };
   }, []);
+
   const [checkoutResult, setCheckoutResult] = useState<{
     readonly orderNumber?: string;
     readonly totalAmount?: number;
     readonly paymentUrl?: string;
+    readonly paymentProvider?: "MIDTRANS" | "QRIS_DEMO";
     readonly error?: string;
   } | null>(null);
 
@@ -63,7 +92,9 @@ export default function CartPage() {
     (sum, item) => sum + item.unitPrice * item.quantity,
     0
   );
-  const shippingCost = items.length > 0 ? 18000 : 0;
+  const selectedCourier =
+    COURIER_OPTIONS.find((c) => c.code === courierCode) ?? COURIER_OPTIONS[1];
+  const shippingCost = items.length > 0 ? selectedCourier.cost : 0;
 
   const handleCheckout = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -82,7 +113,10 @@ export default function CartPage() {
           customerName,
           customerPhone,
           shippingAddress,
-          courierCode: "JNE_REG",
+          ...(city ? { city } : {}),
+          ...(province ? { province } : {}),
+          ...(postalCode ? { postalCode } : {}),
+          courierCode,
           items: items.map((i) => ({
             variantId: i.variantId,
             quantity: i.quantity,
@@ -98,6 +132,7 @@ export default function CartPage() {
           orderNumber: data.orderNumber,
           totalAmount: data.totalAmount,
           paymentUrl: data.paymentUrl,
+          paymentProvider: data.paymentProvider,
         });
         clearCart();
       }
@@ -107,6 +142,11 @@ export default function CartPage() {
       setSubmitting(false);
     }
   };
+
+  const isExternalPayment = Boolean(
+    checkoutResult?.paymentProvider === "MIDTRANS" &&
+      checkoutResult?.paymentUrl?.startsWith("https://")
+  );
 
   return (
     <div className="min-h-dvh bg-[#F5F3EE] pb-28 md:pb-12">
@@ -132,19 +172,33 @@ export default function CartPage() {
                 Order Berhasil Dibuat ({checkoutResult.orderNumber})
               </h2>
               <p className="mt-1 text-xs text-gray-700">
-                Scan QRIS di samping untuk membayar. Stok dikunci selama 15 menit. Total tagihan:{" "}
+                Stok dikunci selama 15 menit. Total tagihan:{" "}
                 <strong className="text-[#1A2233]">
                   {formatRupiah(checkoutResult.totalAmount ?? 0)}
                 </strong>
               </p>
-              {checkoutResult.paymentUrl && (
-                <Link
-                  href={checkoutResult.paymentUrl}
-                  className="mt-3 inline-block rounded-full bg-[#24354F] px-5 py-2.5 text-xs font-bold text-white transition hover:bg-[#19263A]"
-                >
-                  Lihat &amp; Konfirmasi Pesanan
-                </Link>
-              )}
+              <div className="mt-3 flex flex-wrap gap-2">
+                {isExternalPayment && checkoutResult.paymentUrl ? (
+                  <a
+                    href={checkoutResult.paymentUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#24354F] px-5 py-2.5 text-xs font-bold text-white transition hover:bg-[#19263A]"
+                  >
+                    <span>Bayar Sekarang via Midtrans</span>
+                    <ExternalLink className="h-3.5 w-3.5" />
+                  </a>
+                ) : (
+                  checkoutResult.paymentUrl && (
+                    <Link
+                      href={checkoutResult.paymentUrl}
+                      className="inline-block rounded-full bg-[#24354F] px-5 py-2.5 text-xs font-bold text-white transition hover:bg-[#19263A]"
+                    >
+                      Lihat &amp; Konfirmasi Pesanan
+                    </Link>
+                  )
+                )}
+              </div>
             </div>
           </div>
         )}
@@ -259,64 +313,76 @@ export default function CartPage() {
                 </div>
               </div>
             ) : (
-            <form
-              onSubmit={handleCheckout}
-              className="mt-6 space-y-3 lg:col-span-5 lg:mt-0 lg:sticky lg:top-24 lg:rounded-3xl lg:border lg:border-gray-100 lg:bg-white lg:p-6 lg:shadow-sm"
-            >
-              <h2 className="text-sm font-bold text-gray-900">
-                Alamat Pengiriman
-              </h2>
-              <input
-                required
-                value={customerName}
-                onChange={(e) => setCustomerName(e.target.value)}
-                placeholder="Nama Lengkap Penerima"
-                className="w-full rounded-xl bg-[#F2F3F5] px-4 py-3 text-sm focus:outline-none"
-              />
-              <input
-                required
-                value={customerPhone}
-                onChange={(e) => setCustomerPhone(e.target.value)}
-                placeholder="Nomor WhatsApp (08xxxxxxxx)"
-                className="w-full rounded-xl bg-[#F2F3F5] px-4 py-3 text-sm focus:outline-none"
-              />
-              <textarea
-                required
-                rows={2}
-                value={shippingAddress}
-                onChange={(e) => setShippingAddress(e.target.value)}
-                placeholder="Alamat lengkap, kecamatan, dan kode pos"
-                className="w-full rounded-xl bg-[#F2F3F5] px-4 py-3 text-sm focus:outline-none"
-              />
-
-              <div className="rounded-2xl bg-[#F8F9FA] p-4 space-y-1.5 text-sm tabular-nums">
-                <div className="flex justify-between text-gray-600">
-                  <span>Subtotal</span>
-                  <span>{formatRupiah(subtotal)}</span>
-                </div>
-                <div className="flex justify-between text-gray-600">
-                  <span>Ongkos Kirim (JNE Reg)</span>
-                  <span>{formatRupiah(shippingCost)}</span>
-                </div>
-                <div className="flex justify-between border-t border-gray-200 pt-2 font-extrabold text-gray-900">
-                  <span>Total Bayar</span>
-                  <span>{formatRupiah(subtotal + shippingCost)}</span>
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                disabled={submitting || !authChecked}
-                className="flex w-full items-center justify-center gap-2 rounded-full bg-[#24354F] py-3.5 text-sm font-extrabold text-white transition hover:bg-[#19263A] disabled:opacity-50"
+              <form
+                onSubmit={handleCheckout}
+                className="mt-6 space-y-3 lg:col-span-5 lg:mt-0 lg:sticky lg:top-24 lg:rounded-3xl lg:border lg:border-gray-100 lg:bg-white lg:p-6 lg:shadow-sm"
               >
-                <ShieldCheck className="h-4 w-4 text-[#F7D3B5]" />
-                <span>
-                  {submitting
-                    ? "Memproses Order..."
-                    : "Checkout & Bayar via Payment Gateway"}
-                </span>
-              </button>
-            </form>
+                <h2 className="text-sm font-bold text-gray-900">
+                  Alamat &amp; Kurir Pengiriman
+                </h2>
+                <input
+                  required
+                  value={customerName}
+                  onChange={(e) => setCustomerName(e.target.value)}
+                  placeholder="Nama Lengkap Penerima"
+                  className="w-full rounded-xl bg-[#F2F3F5] px-4 py-3 text-sm focus:outline-none"
+                />
+                <input
+                  required
+                  value={customerPhone}
+                  onChange={(e) => setCustomerPhone(e.target.value)}
+                  placeholder="Nomor WhatsApp (08xxxxxxxx)"
+                  className="w-full rounded-xl bg-[#F2F3F5] px-4 py-3 text-sm focus:outline-none"
+                />
+                <textarea
+                  required
+                  rows={2}
+                  value={shippingAddress}
+                  onChange={(e) => setShippingAddress(e.target.value)}
+                  placeholder="Alamat lengkap, kecamatan, dan kode pos"
+                  className="w-full rounded-xl bg-[#F2F3F5] px-4 py-3 text-sm focus:outline-none"
+                />
+                <select
+                  aria-label="Pilih kurir pengiriman"
+                  value={courierCode}
+                  onChange={(e) => setCourierCode(e.target.value)}
+                  className="w-full rounded-xl bg-[#F2F3F5] px-4 py-3 text-sm font-semibold text-[#1A2233] focus:outline-none"
+                >
+                  {COURIER_OPTIONS.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.label} — {formatRupiah(c.cost)}
+                    </option>
+                  ))}
+                </select>
+
+                <div className="rounded-2xl bg-[#F8F9FA] p-4 space-y-1.5 text-sm tabular-nums">
+                  <div className="flex justify-between text-gray-600">
+                    <span>Subtotal</span>
+                    <span>{formatRupiah(subtotal)}</span>
+                  </div>
+                  <div className="flex justify-between text-gray-600">
+                    <span>Ongkos Kirim ({selectedCourier.label})</span>
+                    <span>{formatRupiah(shippingCost)}</span>
+                  </div>
+                  <div className="flex justify-between border-t border-gray-200 pt-2 font-extrabold text-gray-900">
+                    <span>Total Bayar</span>
+                    <span>{formatRupiah(subtotal + shippingCost)}</span>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={submitting || !authChecked}
+                  className="flex w-full items-center justify-center gap-2 rounded-full bg-[#24354F] py-3.5 text-sm font-extrabold text-white transition hover:bg-[#19263A] disabled:opacity-50"
+                >
+                  <ShieldCheck className="h-4 w-4 text-[#F7D3B5]" />
+                  <span>
+                    {submitting
+                      ? "Memproses Order..."
+                      : "Checkout & Bayar via Payment Gateway"}
+                  </span>
+                </button>
+              </form>
             )}
           </div>
         )}

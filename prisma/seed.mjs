@@ -2,32 +2,12 @@ import "dotenv/config";
 import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { Pool } from "pg";
-import fs from "node:fs";
-import path from "node:path";
+import { CATEGORIES, INITIAL_PRODUCTS } from "../src/data/catalog.data.ts";
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 const prisma = new PrismaClient({ adapter: new PrismaPg(pool) });
 
-// Load catalog data from TypeScript source via simple regex/JSON or import
 async function main() {
-  const catalogPath = path.resolve(
-    process.cwd(),
-    "src/lib/catalog/catalog-data.ts"
-  );
-  const content = fs.readFileSync(catalogPath, "utf8");
-
-  // Extract CATEGORIES and INITIAL_PRODUCTS by evaluating the exported arrays cleanly
-  const ts = await import("typescript");
-  const transpiled = ts.transpileModule(content, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS },
-  }).outputText;
-
-  const mod = { exports: {} };
-  const fn = new Function("exports", "require", "module", transpiled);
-  fn(mod.exports, () => ({ CatalogRepository: class {} }), mod);
-
-  const { CATEGORIES, INITIAL_PRODUCTS } = mod.exports;
-
   for (const cat of CATEGORIES) {
     await prisma.category.upsert({
       where: { slug: cat.slug },

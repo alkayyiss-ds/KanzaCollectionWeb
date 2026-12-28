@@ -13,6 +13,9 @@ interface OrdersPageProps {
 export default async function OrdersPage({ searchParams }: OrdersPageProps) {
   const { created } = await searchParams;
   const userId = await getAuthenticatedUserId();
+  const allowDemoPayment =
+    process.env.ALLOW_DEMO_PAYMENT === "true" ||
+    process.env.NODE_ENV !== "production";
 
   let orderViews: OrderView[] = [];
   try {
@@ -29,7 +32,11 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
         <h1 className="hidden md:block text-2xl font-extrabold tracking-tight text-[#1A2233] mb-6">
           Lacak Pesanan
         </h1>
-        <OrdersClient orders={orderViews} highlightedOrderNumber={created} />
+        <OrdersClient
+          orders={orderViews}
+          highlightedOrderNumber={created}
+          allowDemoPayment={allowDemoPayment}
+        />
       </div>
 
       <BottomNav />

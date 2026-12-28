@@ -10,6 +10,7 @@ const paymentWebhookSchema = z.object({
   gross_amount: z.string().trim().min(1).max(32),
   signature_key: z.string().trim().min(1).max(256),
   transaction_status: z.string().trim().min(1).max(32),
+  fraud_status: z.string().trim().max(32).optional(),
 });
 
 export async function POST(request: NextRequest) {
@@ -48,7 +49,13 @@ export async function POST(request: NextRequest) {
     }
 
     const txStatus = parsed.data.transaction_status;
-    if (txStatus === "settlement" || txStatus === "capture") {
+    const fraudStatus = parsed.data.fraud_status;
+
+    if (
+      (txStatus === "settlement" || txStatus === "capture") &&
+      fraudStatus !== "challenge" &&
+      fraudStatus !== "deny"
+    ) {
       if (order.status === "PAID") {
         return NextResponse.json({
           received: true,
@@ -58,6 +65,16 @@ export async function POST(request: NextRequest) {
       }
 
       await OrderService.settlePayment(order.id, order);
+    } else if (
+      txStatus === "expire" ||
+      txStatus === "cancel" ||
+      txStatus === "deny"
+    ) {
+      await OrderService.cancelAndRestockOrder(
+        order.id,
+        order.items,
+        txStatus === "expire" ? "EXPIRED" : "FAILED"
+      );
     }
 
     return NextResponse.json({ received: true, orderId: order.orderNumber });

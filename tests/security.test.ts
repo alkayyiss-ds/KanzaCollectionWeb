@@ -7,6 +7,8 @@ import {
 } from "../src/security/order-session";
 import { checkRateLimit } from "../src/security/rate-limit";
 import { verifyMidtransSignature } from "../src/security/payment-signature";
+import { MidtransClient } from "../src/backend/integrations/midtrans.client";
+import { COURIER_SHIPPING_RATES } from "../src/backend/services/checkout.service";
 
 describe("Security Layer: Crypto & PII Masking", () => {
   it("compares strings in constant time and rejects mismatches or empties", () => {
@@ -75,5 +77,18 @@ describe("Security Layer: Rate Limiter & Fail-Closed Signatures", () => {
         serverKey: "",
       })
     ).toBe(false);
+  });
+
+  it("rejects placeholder Midtrans server keys and validates courier rates", () => {
+    const prev = process.env.MIDTRANS_SERVER_KEY;
+    process.env.MIDTRANS_SERVER_KEY = "SB-Mid-server-xxxx";
+    expect(MidtransClient.isConfigured()).toBe(false);
+
+    process.env.MIDTRANS_SERVER_KEY = "SB-Mid-server-real_test_key_123456";
+    expect(MidtransClient.isConfigured()).toBe(true);
+    process.env.MIDTRANS_SERVER_KEY = prev;
+
+    expect(COURIER_SHIPPING_RATES.JNE_REG).toBe(18000);
+    expect(COURIER_SHIPPING_RATES.SICEPAT_REG).toBe(16000);
   });
 });

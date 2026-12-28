@@ -10,11 +10,18 @@ const MAX_BUCKETS = 5000;
 const rateBuckets = new Map<string, RateBucket>();
 
 function getClientIp(request: NextRequest): string {
+  const platformIp =
+    request.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() ??
+    request.headers.get("cf-connecting-ip")?.trim() ??
+    request.headers.get("x-real-ip")?.trim();
+  if (platformIp) return platformIp;
+
   const forwarded = request.headers.get("x-forwarded-for");
   if (forwarded) {
-    return forwarded.split(",")[0]?.trim() || "unknown";
+    // Use right-most proxy hop to make client spoofing harder
+    return forwarded.split(",").at(-1)?.trim() || "unknown";
   }
-  return request.headers.get("x-real-ip") ?? "unknown";
+  return "unknown";
 }
 
 function checkProxyRateLimit(

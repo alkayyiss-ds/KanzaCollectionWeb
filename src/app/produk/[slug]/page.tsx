@@ -11,7 +11,14 @@ export default async function ProductDetailPage({
 }: {
   params: Promise<{ slug: string }>;
 }) {
-  const { slug } = await params;
+  const { slug: rawSlug } = await params;
+  let slug = rawSlug;
+  try {
+    slug = decodeURIComponent(rawSlug);
+  } catch {
+    slug = rawSlug;
+  }
+
   const isLoggedIn = Boolean(await getAuthenticatedUserId());
 
   const [product, allProducts] = await Promise.all([
@@ -30,6 +37,7 @@ export default async function ProductDetailPage({
 
   return (
     <ProductDetailClient
+      key={product.id}
       product={product}
       relatedRecommendations={relatedRecommendations}
       isLoggedIn={isLoggedIn}

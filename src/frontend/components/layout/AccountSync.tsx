@@ -18,16 +18,20 @@ export function AccountSync() {
 
     async function sync() {
       try {
-        const profileRes = await fetch("/api/profile");
+        const sessionRes = await fetch("/api/auth/session", {
+          cache: "no-store",
+        });
         if (!active) return;
 
-        if (!profileRes.ok) {
+        if (!sessionRes.ok) {
           hydrateForUser(null);
           return;
         }
 
-        const profileData = await profileRes.json();
-        const userId: string | undefined = profileData.user?.id;
+        const sessionData = (await sessionRes.json()) as {
+          user?: { id?: string };
+        } | null;
+        const userId = sessionData?.user?.id;
         if (!userId) {
           hydrateForUser(null);
           return;

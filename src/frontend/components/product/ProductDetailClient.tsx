@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
@@ -51,10 +51,16 @@ export function ProductDetailClient({
   const [addedToast, setAddedToast] = useState(false);
   const [showSizeGuide, setShowSizeGuide] = useState(false);
 
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }, [product.id]);
+
   const addItem = useCartStore((s) => s.addItem);
   const openDrawer = useCartStore((s) => s.openDrawer);
+  const cartItems = useCartStore((s) => s.items);
   const wishlistIds = useCartStore((s) => s.wishlistIds);
   const toggleWishlist = useCartStore((s) => s.toggleWishlist);
+  const totalCartQty = cartItems.reduce((sum, item) => sum + item.quantity, 0);
 
   const selectedVariant =
     product.variants.find((v) => v.id === selectedVariantId) ?? firstAvailable;
@@ -106,26 +112,40 @@ export function ProductDetailClient({
   };
 
   return (
-    <div className="min-h-dvh bg-[#F5F3EE] pb-28 md:pb-12">
+    <div className="min-h-dvh bg-[#F5F3EE] pb-32 md:pb-12">
       <MobilePageHeader
         title="Detail Produk"
         rightSlot={
-          <button
-            type="button"
-            aria-label="Toggle wishlist"
-            onClick={() => toggleWishlist(product.id)}
-            className="flex h-10 w-10 items-center justify-center rounded-full border border-[#E5E0D5] bg-white text-[#1A2233]"
-          >
-            <Heart
-              className={`h-5 w-5 ${
-                isWishlisted ? "fill-rose-500 text-rose-500" : "text-[#1A2233]"
-              }`}
-            />
-          </button>
+          <>
+            <button
+              type="button"
+              aria-label="Toggle wishlist"
+              onClick={() => toggleWishlist(product.id)}
+              className="flex h-10 w-10 items-center justify-center rounded-full border border-[#E5E0D5] bg-white text-[#1A2233] transition active:scale-95"
+            >
+              <Heart
+                className={`h-5 w-5 ${
+                  isWishlisted ? "fill-rose-500 text-rose-500" : "text-[#1A2233]"
+                }`}
+              />
+            </button>
+            <Link
+              href="/cart"
+              aria-label="Buka keranjang"
+              className="relative flex h-10 w-10 items-center justify-center rounded-full border border-[#E5E0D5] bg-white text-[#1A2233] transition active:scale-95"
+            >
+              <ShoppingBag className="h-5 w-5" />
+              {totalCartQty > 0 && (
+                <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#24354F] px-1 text-[10px] font-bold text-[#F7D3B5]">
+                  {totalCartQty}
+                </span>
+              )}
+            </Link>
+          </>
         }
       />
 
-      <div className="mx-auto max-w-7xl px-4 md:px-6 md:pt-8 lg:px-8">
+      <div className="mx-auto max-w-7xl px-4 pt-3 md:px-6 md:pt-8 lg:px-8">
         {/* Desktop Breadcrumb */}
         <nav
           aria-label="Breadcrumb"
@@ -170,7 +190,7 @@ export function ProductDetailClient({
                 {product.images.map((imgUrl, idx) => (
                   <button
                     type="button"
-                    key={imgUrl}
+                    key={`${imgUrl}-${idx}`}
                     aria-label={`Pilih foto ${idx + 1}`}
                     onClick={() => setActiveImageIdx(idx)}
                     className={`relative h-16 w-16 overflow-hidden rounded-xl border-2 transition ${
@@ -367,23 +387,23 @@ export function ProductDetailClient({
               </div>
             </div>
 
-            {/* Desktop Dual CTA Action (matching reference bottom-left) */}
+            {/* Desktop Dual CTA Action (Shopee / Tokopedia style) */}
             <div className="hidden md:mt-6 md:grid md:grid-cols-2 md:gap-3">
               <button
                 type="button"
                 disabled={maxStock <= 0}
                 onClick={handleAddToCart}
-                className="inline-flex items-center justify-center gap-2 rounded-full border border-[#24354F] bg-white px-6 py-3.5 text-sm font-bold text-[#1A2233] transition hover:bg-[#F5F3EE] disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex items-center justify-center gap-2 rounded-full border-2 border-[#24354F] bg-white px-6 py-3.5 text-sm font-bold text-[#24354F] transition hover:bg-[#F5F3EE] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {addedToast ? (
                   <>
                     <Check className="h-4 w-4" />
-                    <span>Ditambahkan</span>
+                    <span>Masuk Keranjang</span>
                   </>
                 ) : (
                   <>
                     <ShoppingBag className="h-4 w-4" />
-                    <span>Add to Cart</span>
+                    <span>+ Keranjang</span>
                   </>
                 )}
               </button>
@@ -394,7 +414,7 @@ export function ProductDetailClient({
                 onClick={handleBuyNow}
                 className="inline-flex items-center justify-center rounded-full bg-[#24354F] px-6 py-3.5 text-sm font-bold text-white transition hover:bg-[#19263A] disabled:cursor-not-allowed disabled:bg-gray-300"
               >
-                {maxStock > 0 ? "Buy Now" : "Stok Habis"}
+                {maxStock > 0 ? "Beli Sekarang" : "Stok Habis"}
               </button>
             </div>
           </div>
@@ -424,14 +444,14 @@ export function ProductDetailClient({
         <LazySizeGuideModal onClose={() => setShowSizeGuide(false)} />
       )}
 
-      {/* Mobile Dual CTA Bar (matching reference bottom-left) */}
-      <div className="fixed bottom-0 left-0 right-0 z-40 border-t border-[#E5E0D5] bg-white/95 px-4 py-3 backdrop-blur md:hidden">
-        <div className="mx-auto grid max-w-md grid-cols-2 gap-3">
+      {/* Mobile Sticky Bottom Action Bar (Shopee / Tokopedia style) */}
+      <div className="fixed bottom-0 left-0 right-0 z-40 border-t border-[#E5E0D5] bg-white/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(26,34,51,0.08)] backdrop-blur md:hidden">
+        <div className="mx-auto flex max-w-md items-center gap-2.5">
           <button
             type="button"
             disabled={maxStock <= 0}
             onClick={handleAddToCart}
-            className="inline-flex items-center justify-center gap-1.5 rounded-full border border-[#24354F] bg-white py-3 text-sm font-bold text-[#1A2233] transition active:scale-[0.98] disabled:opacity-50"
+            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full border-2 border-[#24354F] bg-white py-3 text-sm font-bold text-[#24354F] transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {addedToast ? (
               <>
@@ -439,7 +459,10 @@ export function ProductDetailClient({
                 <span>Ditambahkan</span>
               </>
             ) : (
-              <span>Add to Cart</span>
+              <>
+                <ShoppingBag className="h-4 w-4" />
+                <span>+ Keranjang</span>
+              </>
             )}
           </button>
 
@@ -447,29 +470,11 @@ export function ProductDetailClient({
             type="button"
             disabled={maxStock <= 0}
             onClick={handleBuyNow}
-            className="inline-flex items-center justify-center rounded-full bg-[#24354F] py-3 text-sm font-bold text-white transition hover:bg-[#19263A] active:scale-[0.98] disabled:bg-gray-300"
+            className="inline-flex flex-1 items-center justify-center rounded-full bg-[#24354F] py-3 text-sm font-bold text-white transition hover:bg-[#19263A] active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-gray-300"
           >
-            {maxStock > 0 ? "Buy Now" : "Stok Habis"}
+            {maxStock > 0 ? "Beli Sekarang" : "Stok Habis"}
           </button>
         </div>
-
-        {relatedRecommendations.length > 0 && (
-          <section className="mt-10">
-            <h2 className="text-lg font-extrabold tracking-tight text-[#1A2233] md:text-2xl">
-              Rekomendasi Serupa &amp; Pelengkap
-            </h2>
-            <div className="mt-4 grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-4 md:gap-6">
-              {relatedRecommendations.map(({ product: rec, reason }) => (
-                <div key={rec.id} className="flex flex-col gap-1.5">
-                  <span className="self-start rounded-full bg-[#F7D3B5] px-2.5 py-0.5 text-[10px] font-bold text-[#1A2233]">
-                    {reason}
-                  </span>
-                  <ProductCard product={rec} />
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
       </div>
     </div>
   );

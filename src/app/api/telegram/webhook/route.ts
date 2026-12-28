@@ -3,10 +3,10 @@ import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import {
-  advanceTelegramSession,
-  clearTelegramSession,
+  advanceTelegramSessionAsync,
+  clearTelegramSessionAsync,
   isAuthorizedTelegramUser,
-  startOrAppendPhotoSession,
+  startOrAppendPhotoSessionAsync,
 } from "@/backend/telegram/telegram.session";
 import { syncNewProductToWorkspace } from "@/backend/integrations/google-workspace.client";
 import { prisma } from "@/backend/db/prisma";
@@ -86,6 +86,23 @@ async function downloadTelegramPhoto(fileId: string, prefix: string): Promise<st
       return fallback;
     }
 
+    // Optional Cloudinary upload for production/serverless persistence
+    const cloudName = process.env.CLOUDINARY_CLOUD_NAME?.trim();
+    const uploadPreset = process.env.CLOUDINARY_UPLOAD_PRESET?.trim();
+    if (cloudName && uploadPreset) {
+      const form = new FormData();
+      form.append("file", new Blob([buffer], { type: contentType }), `${prefix}.jpg`);
+      form.append("upload_preset", uploadPreset);
+      const cloudRes = await fetch(
+        `https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/image/upload`,
+        { method: "POST", body: form }
+      );
+      if (cloudRes.ok) {
+        const cloudData = (await cloudRes.json()) as { secure_url?: string };
+        if (cloudData.secure_url) return cloudData.secure_url;
+      }
+    }
+
     const safePrefix = prefix.replace(/[^a-z0-9_-]/gi, "");
     const uploadsDir = path.resolve(process.cwd(), "public", "uploads");
     await fs.mkdir(uploadsDir, { recursive: true });
@@ -133,7 +150,7 @@ export async function POST(request: NextRequest) {
 
   if (photos && photos.length > 0) {
     const bestPhoto = photos[photos.length - 1];
-    const session = startOrAppendPhotoSession(userKey, bestPhoto.file_id);
+    const session = await startOrAppendPhotoSessionAsync(userKey, bestPhoto.file_id);
     const reply = `${session.photoFileIds.length} foto diterima! Silakan ketik Nama Produk:`;
     await sendTelegramReply(chatId, reply);
     return NextResponse.json({ reply });
@@ -147,7 +164,7 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const result = advanceTelegramSession(userKey, text);
+    const result = await advanceTelegramSessionAsync(userKey, text);
 
     if (result.completed && result.session) {
       const productCode = `TG-${Date.now().toString().slice(-5)}`;
@@ -223,7 +240,7 @@ export async function POST(request: NextRequest) {
         imageCount: result.session.photoFileIds.length,
       });
 
-      clearTelegramSession(userKey);
+      await clearTelegramSessionAsync(userKey);
     }
 
     await sendTelegramReply(chatId, result.reply);

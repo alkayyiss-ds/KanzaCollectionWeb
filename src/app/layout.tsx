@@ -23,11 +23,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="id" className={`${plusJakarta.variable} h-full antialiased`}>
+    <html lang="id" className={`${plusJakarta.variable} antialiased`}>
       <body className="min-h-dvh bg-[#F5F3EE] text-[#1A2233] font-sans flex flex-col selection:bg-[#24354F] selection:text-white">
         <AccountSync />
         <DesktopNav />
-        <main className="flex-1 w-full relative overflow-x-hidden">
+        <main className="flex-1 w-full relative overflow-x-clip">
           {children}
         </main>
         <StoreFooter />

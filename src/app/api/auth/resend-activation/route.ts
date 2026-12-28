@@ -72,7 +72,7 @@ export async function POST(request: NextRequest) {
       sent: mailResult.sent,
       message: mailResult.sent
         ? "Link aktivasi baru telah dikirim ulang ke Gmail Anda."
-        : `Gagal mengirim email: ${mailResult.reason ?? "Cek konfigurasi Resend."}`,
+        : "Gagal mengirim email aktivasi saat ini. Silakan periksa konfigurasi atau coba lagi sebentar.",
     });
   } catch {
     return NextResponse.json(

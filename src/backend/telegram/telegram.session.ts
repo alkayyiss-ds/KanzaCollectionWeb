@@ -5,6 +5,7 @@ import {
   validatePromoAgainstOriginal,
 } from "@/domain/telegram/telegram.parser";
 import { PricingService } from "@/domain/pricing/pricing.service";
+import { redisCache } from "@/backend/cache/redis";
 
 export type TelegramStep =
   | "WAIT_PRODUCT_NAME"
@@ -31,8 +32,11 @@ export interface TelegramAdvanceResult {
   readonly completed?: boolean;
 }
 
+const REDIS_SESSION_TTL_SEC = 1800; // 30 minutes
+
 /**
  * OOP State Machine Manager for Telegram admin product upload flow.
+ * Supports Redis persistence for serverless deployments with in-memory fallback.
  */
 export class TelegramSessionManager {
   private readonly sessions = new Map<string, TelegramDraftSession>();
@@ -52,8 +56,30 @@ export class TelegramSessionManager {
     return this.sessions.get(userId);
   }
 
+  async getAsync(userId: string): Promise<TelegramDraftSession | undefined> {
+    const local = this.sessions.get(userId);
+    if (local) return local;
+    if (process.env.REDIS_URL?.trim()) {
+      const remote = await redisCache
+        .getJson<TelegramDraftSession>(`tg:session:${userId}`)
+        .catch(() => null);
+      if (remote) {
+        this.sessions.set(userId, remote);
+        return remote;
+      }
+    }
+    return undefined;
+  }
+
   clear(userId: string): void {
     this.sessions.delete(userId);
+  }
+
+  async clearAsync(userId: string): Promise<void> {
+    this.sessions.delete(userId);
+    if (process.env.REDIS_URL?.trim()) {
+      await redisCache.del(`tg:session:${userId}`).catch(() => {});
+    }
   }
 
   startOrAppendPhoto(userId: string, fileId: string): TelegramDraftSession {
@@ -70,6 +96,20 @@ export class TelegramSessionManager {
           updatedAt: Date.now(),
         };
     this.sessions.set(userId, next);
+    return next;
+  }
+
+  async startOrAppendPhotoAsync(
+    userId: string,
+    fileId: string
+  ): Promise<TelegramDraftSession> {
+    await this.getAsync(userId);
+    const next = this.startOrAppendPhoto(userId, fileId);
+    if (process.env.REDIS_URL?.trim()) {
+      await redisCache
+        .setJson(`tg:session:${userId}`, next, REDIS_SESSION_TTL_SEC)
+        .catch(() => {});
+    }
     return next;
   }
 
@@ -199,6 +239,23 @@ export class TelegramSessionManager {
       }
     }
   }
+
+  async advanceAsync(userId: string, text: string): Promise<TelegramAdvanceResult> {
+    await this.getAsync(userId);
+    const result = this.advance(userId, text);
+    if (process.env.REDIS_URL?.trim()) {
+      if (result.completed || !result.session) {
+        if (text.trim().toLowerCase() === "/batal") {
+          await redisCache.del(`tg:session:${userId}`).catch(() => {});
+        }
+      } else {
+        await redisCache
+          .setJson(`tg:session:${userId}`, result.session, REDIS_SESSION_TTL_SEC)
+          .catch(() => {});
+      }
+    }
+    return result;
+  }
 }
 
 export const telegramSessionManager = new TelegramSessionManager();
@@ -215,8 +272,17 @@ export const getTelegramSession = (userId: string) =>
 export const clearTelegramSession = (userId: string) =>
   telegramSessionManager.clear(userId);
 
+export const clearTelegramSessionAsync = (userId: string) =>
+  telegramSessionManager.clearAsync(userId);
+
 export const startOrAppendPhotoSession = (userId: string, fileId: string) =>
   telegramSessionManager.startOrAppendPhoto(userId, fileId);
 
+export const startOrAppendPhotoSessionAsync = (userId: string, fileId: string) =>
+  telegramSessionManager.startOrAppendPhotoAsync(userId, fileId);
+
 export const advanceTelegramSession = (userId: string, text: string) =>
   telegramSessionManager.advance(userId, text);
+
+export const advanceTelegramSessionAsync = (userId: string, text: string) =>
+  telegramSessionManager.advanceAsync(userId, text);

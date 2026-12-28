@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/backend/db/prisma";
 import {
+  COURIER_SHIPPING_RATES,
   CheckoutService,
   CheckoutServiceError,
 } from "@/backend/services/checkout.service";
@@ -28,7 +29,16 @@ const checkoutSchema = z.object({
     .trim()
     .min(10, "Alamat pengiriman terlalu singkat")
     .max(500, "Alamat pengiriman maksimal 500 karakter"),
-  courierCode: z.string().trim().min(2).max(32),
+  city: z.string().trim().max(80).optional(),
+  province: z.string().trim().max(80).optional(),
+  postalCode: z.string().trim().max(12).optional(),
+  courierCode: z
+    .string()
+    .trim()
+    .refine(
+      (code) => Object.prototype.hasOwnProperty.call(COURIER_SHIPPING_RATES, code),
+      "Kurir pengiriman tidak valid"
+    ),
   items: z
     .array(
       z.object({
@@ -57,7 +67,7 @@ export async function POST(request: NextRequest) {
 
     const activeUser = await prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, emailVerifiedAt: true },
+      select: { id: true, email: true, emailVerifiedAt: true },
     });
     if (!activeUser || !activeUser.emailVerifiedAt) {
       return NextResponse.json(
@@ -70,10 +80,11 @@ export async function POST(request: NextRequest) {
     }
 
     const clientIp =
-      request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
-      request.headers.get("x-real-ip") ??
+      request.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() ??
+      request.headers.get("x-real-ip")?.trim() ??
+      request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() ??
       "unknown";
-    const rl = await checkRateLimit(`checkout:${clientIp}`, 12, 60);
+    const rl = await checkRateLimit(`checkout:${clientIp}:${userId}`, 12, 60);
     if (!rl.allowed) {
       return NextResponse.json(
         { error: "Terlalu banyak percobaan checkout. Coba lagi sebentar." },
@@ -96,9 +107,13 @@ export async function POST(request: NextRequest) {
 
     const { result, fromIdempotencyCache } = await CheckoutService.processCheckout({
       userId: activeUser.id,
+      customerEmail: activeUser.email,
       customerName: parsed.data.customerName,
       customerPhone: parsed.data.customerPhone,
       shippingAddress: parsed.data.shippingAddress,
+      city: parsed.data.city,
+      province: parsed.data.province,
+      postalCode: parsed.data.postalCode,
       courierCode: parsed.data.courierCode,
       items: parsed.data.items,
       idempotencyKey,
