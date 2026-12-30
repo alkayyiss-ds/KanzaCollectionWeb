@@ -10,6 +10,7 @@ import { redisCache } from "@/backend/cache/redis";
 export type TelegramStep =
   | "WAIT_PRODUCT_NAME"
   | "WAIT_BRAND"
+  | "WAIT_DESCRIPTION"
   | "WAIT_SIZE_STOCK"
   | "WAIT_ORIGINAL_PRICE"
   | "WAIT_DISCOUNT_PRICE"
@@ -20,6 +21,7 @@ export interface TelegramDraftSession {
   readonly photoFileIds: readonly string[];
   readonly productName?: string;
   readonly brandName?: string;
+  readonly description?: string;
   readonly variants?: readonly ParsedVariantInput[];
   readonly originalPrice?: number;
   readonly promoPrice?: number | null;
@@ -155,6 +157,25 @@ export class TelegramSessionManager {
         }
         const session = this.saveNext(userId, current, {
           brandName: trimmed,
+          step: "WAIT_DESCRIPTION",
+        });
+        return {
+          session,
+          reply:
+            'Masukkan Deskripsi Produk (bahan, detail model/ukuran, keunggulan).\nKetik "-" jika ingin memakai deskripsi standar otomatis:',
+        };
+      }
+
+      case "WAIT_DESCRIPTION": {
+        const useDefault = trimmed === "-" || trimmed.toLowerCase() === "skip";
+        if (!useDefault && trimmed.length < 10) {
+          return {
+            reply:
+              'Deskripsi minimal 10 karakter agar jelas bagi pembeli (atau ketik "-" untuk deskripsi otomatis):',
+          };
+        }
+        const session = this.saveNext(userId, current, {
+          ...(useDefault ? {} : { description: trimmed.slice(0, 2000) }),
           step: "WAIT_SIZE_STOCK",
         });
         return {
@@ -207,12 +228,18 @@ export class TelegramSessionManager {
           .map((v) => `${v.size} (${v.stock} pcs)`)
           .join(", ");
 
+        const descPreview = current.description
+          ? current.description.slice(0, 90) +
+            (current.description.length > 90 ? "..." : "")
+          : "(Deskripsi standar otomatis)";
+
         return {
           session,
           reply: [
             "Konfirmasi Data Produk:",
             `- Nama: ${current.productName}`,
             `- Brand: ${current.brandName}`,
+            `- Deskripsi: ${descPreview}`,
             `- Ukuran & Stok: ${variantText}`,
             `- Harga Awal: ${PricingService.formatRupiah(priceInfo.originalPrice)}`,
             `- Harga Jual Sekarang: ${PricingService.formatRupiah(priceInfo.effectivePrice)}${

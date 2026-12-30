@@ -1,19 +1,30 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { useCartStore } from "@/frontend/store/cart.store";
 import {
+  ArrowRight,
   BadgeCheck,
+  ChevronDown,
   LogOut,
   MapPin,
+  Package,
   Palette,
   Phone,
   Save,
   Sparkles,
+  Truck,
   User,
 } from "lucide-react";
+import { formatRupiah } from "@/domain/pricing/pricing.service";
+import type { OrderView } from "@/frontend/components/orders/OrdersClient";
+import {
+  getOrderStatusPresentation,
+  OrderTrackingTimeline,
+} from "@/frontend/components/orders/OrderTrackingTimeline";
 import {
   INDONESIA_PROVINCES,
   getCitiesByProvince,
@@ -55,11 +66,13 @@ export interface ProfileData {
 interface ProfileClientProps {
   readonly initialProfile: ProfileData;
   readonly justVerified?: boolean;
+  readonly userOrders?: readonly OrderView[];
 }
 
 export function ProfileClient({
   initialProfile,
   justVerified,
+  userOrders = [],
 }: ProfileClientProps) {
   const router = useRouter();
   const [name, setName] = useState(initialProfile.name);
@@ -80,6 +93,9 @@ export function ProfileClient({
 
   const [saving, setSaving] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [expandedOrder, setExpandedOrder] = useState<string | null>(
+    userOrders[0]?.orderNumber ?? null
+  );
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(
     justVerified
@@ -463,6 +479,137 @@ export function ProfileClient({
         </button>
         </div>
       </form>
+
+      {/* Tracking Pesanan Terhubung Langsung di Akun User */}
+      <section className="rounded-3xl border border-[#E5E0D5] bg-white p-5 md:p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#F5F3EE] pb-3">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#4A0E17]/10 text-[#4A0E17]">
+              <Truck className="h-4 w-4" />
+            </div>
+            <div>
+              <h2 className="text-base font-extrabold text-[#1A2233]">
+                Pesanan &amp; Tracking Pengiriman Saya
+              </h2>
+              <p className="text-[11px] text-gray-500">
+                Pantau progres pengemasan, nomor resi, dan perjalanan paket Anda secara real-time.
+              </p>
+            </div>
+          </div>
+
+          <Link
+            href="/orders"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#E5E0D5] bg-[#FAF8F4] px-3.5 py-1.5 text-xs font-bold text-[#24354F] transition hover:bg-[#F5F3EE]"
+          >
+            <span>Semua Pesanan ({userOrders.length})</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+
+        {userOrders.length === 0 ? (
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[#E5E0D5] bg-[#FAF8F4] py-8 px-4 text-center">
+            <Package className="h-8 w-8 text-gray-400" />
+            <p className="mt-2 text-sm font-bold text-[#1A2233]">
+              Belum ada pesanan aktif
+            </p>
+            <p className="mt-1 max-w-sm text-xs text-gray-500">
+              Setelah Anda melakukan checkout, status pengiriman dan nomor resi akan otomatis tampil di halaman akun ini.
+            </p>
+            <Link
+              href="/"
+              className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-[#24354F] px-5 py-2 text-xs font-bold text-white transition hover:bg-[#19263A]"
+            >
+              <span>Jelajahi Koleksi</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {userOrders.map((order) => {
+              const statusUi = getOrderStatusPresentation(order.status);
+              const isOpen = expandedOrder === order.orderNumber;
+              return (
+                <div
+                  key={order.id}
+                  className="overflow-hidden rounded-2xl border border-[#E5E0D5] bg-white transition"
+                >
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setExpandedOrder((prev) =>
+                        prev === order.orderNumber ? null : order.orderNumber
+                      )
+                    }
+                    className="flex w-full flex-wrap items-center justify-between gap-3 p-4 text-left hover:bg-[#FAF8F4]/70"
+                  >
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-xs font-extrabold text-[#24354F]">
+                          {order.orderNumber}
+                        </span>
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${statusUi.badgeClass}`}
+                        >
+                          {statusUi.label}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-xs text-gray-500">
+                        {order.items.length} item •{" "}
+                        <strong className="text-[#1A2233] tabular-nums">
+                          {formatRupiah(order.totalAmount)}
+                        </strong>{" "}
+                        •{" "}
+                        {new Date(order.createdAtIso).toLocaleDateString("id-ID", {
+                          day: "2-digit",
+                          month: "short",
+                          year: "numeric",
+                        })}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2 text-xs font-bold text-[#24354F]">
+                      <span>{isOpen ? "Sembunyikan Tracking" : "Lacak Paket"}</span>
+                      <ChevronDown
+                        className={`h-4 w-4 transition-transform ${
+                          isOpen ? "rotate-180" : ""
+                        }`}
+                      />
+                    </div>
+                  </button>
+
+                  {isOpen && (
+                    <div className="border-t border-[#F5F3EE] p-4 pt-3 space-y-3 bg-[#FAF8F4]/40">
+                      <ul className="space-y-1 text-xs text-gray-700">
+                        {order.items.map((item) => (
+                          <li
+                            key={item.id}
+                            className="flex items-center justify-between"
+                          >
+                            <span>
+                              {item.productNameSnapshot} ({item.variantSnapshot}) ×{" "}
+                              {item.quantity}
+                            </span>
+                            <span className="font-semibold tabular-nums">
+                              {formatRupiah(item.priceAtPurchase * item.quantity)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                      <OrderTrackingTimeline
+                        compact
+                        status={order.status}
+                        courierCode={order.courierCode}
+                        trackingNumber={order.trackingNumber}
+                        trackingEvents={order.trackingEvents}
+                      />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

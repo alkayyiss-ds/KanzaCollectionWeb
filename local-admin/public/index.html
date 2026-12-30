@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Kanza Admin Lokal — Sales &amp; Tracking Control</title>
+    <link rel="icon" type="image/png" href="/images/kanza-logo-burgundy.png" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <!-- Left Dark Charcoal Sidebar -->
+      <aside id="sidebar" class="sidebar">
+        <div class="sidebar-top">
+          <div class="brand-row">
+            <div class="brand-badge">
+              <img src="/images/kanza-logo-burgundy.png" alt="Kanza Collection" />
+            </div>
+            <div>
+              <p class="brand-title">Kanza Admin</p>
+              <p class="brand-sub">Lokal • Terisolasi</p>
+            </div>
+          </div>
+
+          <nav class="nav-list" aria-label="Menu Admin Lokal">
+            <button type="button" class="nav-item active" data-tab="dashboard">
+              <span class="nav-label">Dashboard</span>
+            </button>
+            <button type="button" class="nav-item" data-tab="orders">
+              <span class="nav-label">Orders &amp; Tracking</span>
+              <span id="badge-orders" class="nav-badge">0</span>
+            </button>
+            <button type="button" class="nav-item" data-tab="products">
+              <span class="nav-label">Products</span>
+              <span id="badge-products" class="nav-badge">0</span>
+            </button>
+            <button type="button" class="nav-item" data-tab="customers">
+              <span class="nav-label">Customers</span>
+              <span id="badge-customers" class="nav-badge">0</span>
+            </button>
+          </nav>
+        </div>
+
+        <div class="sidebar-card">
+          <div class="sync-header">
+            <span class="sync-dot"></span>
+            <div>
+              <p class="sync-title">PostgreSQL Sync</p>
+              <p class="sync-sub">127.0.0.1 Only (Privat)</p>
+            </div>
+          </div>
+          <p id="sidebar-pending-text" class="sync-desc">
+            Memuat ringkasan pesanan toko...
+          </p>
+          <button type="button" id="btn-sidebar-sync" class="btn-amber">
+            Sinkronkan Data
+          </button>
+        </div>
+      </aside>
+
+      <!-- Main Right Area -->
+      <div class="main-area">
+        <!-- Dark Top Header -->
+        <header class="topbar">
+          <div class="topbar-left">
+            <button type="button" id="btn-mobile-menu" class="icon-btn mobile-only" aria-label="Menu">
+              ☰
+            </button>
+            <div class="search-wrap">
+              <span class="search-icon">⌕</span>
+              <input
+                type="search"
+                id="global-search"
+                placeholder="Cari no. order, resi, produk, atau nama pelanggan..."
+              />
+            </div>
+          </div>
+
+          <div class="topbar-right">
+            <span class="pill-dark">MODE LOKAL • Asal Situbondo 68312</span>
+            <button type="button" id="btn-bell" class="bell-btn" title="Pesanan menunggu proses">
+              <span>🔔</span>
+              <span id="bell-count" class="bell-badge hidden">0</span>
+            </button>
+            <div class="admin-pill">
+              <div class="admin-avatar">KZ</div>
+              <div class="admin-meta">
+                <p class="admin-name">Owner Kanza</p>
+                <p class="admin-role">Local Admin</p>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        <!-- Light Workspace -->
+        <main class="workspace">
+          <div class="page-head">
+            <div>
+              <h1 id="page-title">Sales &amp; Tracking Dashboard</h1>
+              <p id="page-subtitle">
+                Monitor revenue, pelanggan terdaftar, produk terjual, dan tracking pesanan secara real-time.
+              </p>
+            </div>
+            <div class="head-actions">
+              <button type="button" id="btn-refresh" class="btn-outline">
+                Refresh
+              </button>
+              <button type="button" id="btn-export" class="btn-dark">
+                + Export Report
+              </button>
+            </div>
+          </div>
+
+          <div id="banner-error" class="alert-error hidden"></div>
+
+          <!-- TAB: DASHBOARD -->
+          <section id="view-dashboard" class="tab-view space-y-5">
+            <div id="kpi-grid" class="kpi-grid"></div>
+
+            <div class="charts-grid">
+              <div class="card chart-main">
+                <div class="card-head">
+                  <div>
+                    <h3>Revenue &amp; Orders Overview</h3>
+                    <p class="muted">Performa 14 hari terakhir langsung dari database toko</p>
+                  </div>
+                  <div class="segmented">
+                    <button type="button" id="metric-revenue" class="seg-btn active">
+                      Revenue
+                    </button>
+                    <button type="button" id="metric-orders" class="seg-btn">
+                      Orders
+                    </button>
+                  </div>
+                </div>
+                <div id="revenue-chart-wrap" class="svg-wrap"></div>
+              </div>
+
+              <div class="card chart-side">
+                <div class="card-head">
+                  <h3>Sales by Category</h3>
+                  <span class="tag-pill">Real-time</span>
+                </div>
+                <div id="donut-wrap" class="donut-wrap"></div>
+              </div>
+            </div>
+
+            <div class="bottom-grid">
+              <div class="card panel-products">
+                <div class="card-head">
+                  <h3>Top Selling Products</h3>
+                  <button type="button" class="link-btn" data-jump="products">
+                    View All →
+                  </button>
+                </div>
+                <div id="top-products-wrap" class="table-scroll"></div>
+              </div>
+
+              <div class="card panel-orders">
+                <div class="card-head">
+                  <h3>Recent Orders</h3>
+                  <button type="button" class="link-btn" data-jump="orders">
+                    Kelola Tracking →
+                  </button>
+                </div>
+                <div id="recent-orders-wrap" class="recent-list"></div>
+              </div>
+
+              <div class="card panel-locations">
+                <div class="card-head">
+                  <h3>Wilayah Pelanggan</h3>
+                  <span class="tag-pill">Indonesia</span>
+                </div>
+                <div id="locations-wrap" class="locations-list"></div>
+              </div>
+            </div>
+          </section>
+
+          <!-- TAB: ORDERS & TRACKING -->
+          <section id="view-orders" class="tab-view hidden space-y-4">
+            <div id="order-status-filters" class="filter-pills"></div>
+            <div class="card table-card">
+              <div id="orders-table-wrap" class="table-scroll"></div>
+            </div>
+          </section>
+
+          <!-- TAB: PRODUCTS -->
+          <section id="view-products" class="tab-view hidden">
+            <div class="card table-card">
+              <div id="products-table-wrap" class="table-scroll"></div>
+            </div>
+          </section>
+
+          <!-- TAB: CUSTOMERS -->
+          <section id="view-customers" class="tab-view hidden">
+            <div class="card table-card">
+              <div id="customers-table-wrap" class="table-scroll"></div>
+            </div>
+          </section>
+        </main>
+      </div>
+    </div>
+
+    <!-- Modal Update Tracking -->
+    <div id="tracking-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+      <div class="modal-panel">
+        <div class="modal-head">
+          <div>
+            <h3 id="modal-order-title">Kelola Tracking</h3>
+            <p id="modal-order-sub" class="muted"></p>
+          </div>
+          <button type="button" id="btn-close-modal" class="icon-close" aria-label="Tutup">
+            ✕
+          </button>
+        </div>
+
+        <div class="modal-body">
+          <div id="modal-order-summary" class="summary-box"></div>
+
+          <form id="tracking-form" class="tracking-form">
+            <div id="modal-error" class="alert-error hidden"></div>
+            <div class="form-grid">
+              <label class="field">
+                <span>Update Status Pengiriman *</span>
+                <select id="input-status" required>
+                  <option value="PENDING">PENDING — Menunggu Pembayaran</option>
+                  <option value="PAID">PAID — Pembayaran Terverifikasi</option>
+                  <option value="PACKING">PACKING — Sedang Dikemas</option>
+                  <option value="SHIPPED">SHIPPED — Paket Dikirim</option>
+                  <option value="DELIVERED">DELIVERED — Paket Tiba</option>
+                  <option value="COMPLETED">COMPLETED — Pesanan Selesai</option>
+                  <option value="CANCELLED">CANCELLED — Dibatalkan</option>
+                  <option value="REFUNDED">REFUNDED — Dana Dikembalikan</option>
+                </select>
+              </label>
+
+              <label class="field">
+                <span>Nomor Resi (AWB / Kurir)</span>
+                <input
+                  type="text"
+                  id="input-resi"
+                  placeholder="Contoh: JNE-SBD-8899123"
+                />
+              </label>
+
+              <label class="field">
+                <span>Lokasi Checkpoint Saat Ini</span>
+                <input
+                  type="text"
+                  id="input-location"
+                  value="Kab. Situbondo"
+                  placeholder="Contoh: Kab. Situbondo / Hub Surabaya"
+                />
+              </label>
+
+              <label class="field">
+                <span>Judul Checkpoint (Opsional)</span>
+                <input
+                  type="text"
+                  id="input-title"
+                  placeholder="Otomatis jika dikosongkan"
+                />
+              </label>
+            </div>
+
+            <label class="field">
+              <span>Catatan untuk Pelanggan (Opsional)</span>
+              <textarea
+                id="input-description"
+                rows="2"
+                placeholder="Contoh: Paket telah diserahkan ke agen JNE Situbondo dan sedang menuju alamat Anda."
+              ></textarea>
+            </label>
+
+            <div class="modal-actions">
+              <button type="button" id="btn-cancel-modal" class="btn-outline">
+                Batal
+              </button>
+              <button type="submit" id="btn-save-tracking" class="btn-dark">
+                Simpan &amp; Sinkronkan ke Akun Pembeli
+              </button>
+            </div>
+          </form>
+
+          <div class="timeline-preview">
+            <p class="timeline-heading">Riwayat Tracking Tersinkron (Tampil di Akun Pembeli)</p>
+            <ol id="modal-timeline-list" class="timeline-list"></ol>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script src="/app.js" defer></script>
+  </body>
+</html>

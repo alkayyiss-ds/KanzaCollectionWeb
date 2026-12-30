@@ -84,3 +84,21 @@ export function getOrderSessionCookieOptions() {
     maxAge: 60 * 60 * 24 * 7, // 7 days
   };
 }
+
+/**
+ * Scopes checkout idempotency keys strictly by authenticated userId so
+ * one buyer can never trigger or read another buyer's cached checkout result.
+ */
+export function buildScopedPaymentIdempotencyKey(
+  userId: string,
+  idempotencyKey: string
+): string {
+  return `${userId}:${idempotencyKey}`;
+}
+
+export function buildCheckoutIdempotencyCacheKey(
+  userId: string,
+  idempotencyKey: string
+): string {
+  return `checkout:idemp:${buildScopedPaymentIdempotencyKey(userId, idempotencyKey)}`;
+}

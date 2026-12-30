@@ -44,3 +44,5 @@ next-env.d.ts
 sample product/
 simple product/
 *.mp4
+/kanza-logo-burgundy.png
+public/images/logos/

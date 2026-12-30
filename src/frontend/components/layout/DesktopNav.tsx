@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect } from "react";
 import dynamic from "next/dynamic";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -47,8 +48,14 @@ export function DesktopNav() {
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-6 py-3.5 lg:px-8">
           {/* Brand */}
           <Link href="/" className="flex items-center gap-2.5 shrink-0 group">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#24354F] text-sm font-extrabold tracking-tighter text-white transition group-hover:bg-[#19263A]">
-              {"//"}
+            <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-xl bg-[#4A0E17] shadow-2xs transition group-hover:scale-105">
+              <Image
+                src="/images/kanza-logo-burgundy.png"
+                alt={STORE_NAME}
+                fill
+                sizes="40px"
+                className="object-cover scale-[1.45]"
+              />
             </div>
             <div>
               <span className="block text-base font-extrabold tracking-tight text-[#1A2233] leading-none">

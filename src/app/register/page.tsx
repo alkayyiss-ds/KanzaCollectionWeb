@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { Mail, Lock, User, RefreshCw, CheckCircle2 } from "lucide-react";
 import { BottomNav } from "@/frontend/components/layout/BottomNav";
@@ -74,8 +75,17 @@ export default function RegisterPage() {
       <div className="mx-auto max-w-7xl px-4 pt-6 md:px-6 md:pt-12 lg:px-8">
         <div className="mx-auto max-w-md rounded-3xl border border-[#E5E0D5] bg-white p-6 shadow-xs">
           <div className="mb-6 text-center">
+            <div className="relative mx-auto mb-3 h-16 w-16 overflow-hidden rounded-2xl bg-[#4A0E17] shadow-sm">
+              <Image
+                src="/images/kanza-logo-burgundy.png"
+                alt="Kanza Collection"
+                fill
+                sizes="64px"
+                className="object-cover scale-[1.35]"
+              />
+            </div>
             <span className="inline-block rounded-full bg-[#F7D3B5] px-3 py-1 text-[11px] font-bold text-[#1A2233]">
-              Aktivasi via Resend Gmail
+              Aktivasi via Email Gmail
             </span>
             <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-[#1A2233]">
               Buat Akun Baru

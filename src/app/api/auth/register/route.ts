@@ -5,6 +5,7 @@ import { prisma } from "@/backend/db/prisma";
 import { hashPassword, hashToken, verifyPassword } from "@/security/password";
 import { sendActivationEmail } from "@/backend/integrations/email.mailer";
 import { checkRateLimit } from "@/security/rate-limit";
+import { getTrustedClientIp } from "@/security/http-policy";
 
 const registerSchema = z.object({
   email: z
@@ -30,11 +31,7 @@ const registerSchema = z.object({
 
 export async function POST(request: NextRequest) {
   try {
-    const clientIp =
-      request.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() ??
-      request.headers.get("x-real-ip")?.trim() ??
-      request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() ??
-      "unknown";
+    const clientIp = getTrustedClientIp(request.headers);
     const ipRl = await checkRateLimit(`auth-register:${clientIp}`, 10, 300);
     if (!ipRl.allowed) {
       return NextResponse.json(

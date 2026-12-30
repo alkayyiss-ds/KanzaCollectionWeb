@@ -161,6 +161,7 @@ model Order {
   expiresAt        DateTime
   items            OrderItem[]
   payment          Payment?
+  trackingEvents   OrderTrackingEvent[]
   createdAt        DateTime    @default(now())
   updatedAt        DateTime    @updatedAt
 
@@ -203,6 +204,19 @@ model AuditLog {
   entityId  String
   metadata  Json?
   createdAt DateTime @default(now())
+}
+
+model OrderTrackingEvent {
+  id          String      @id @default(uuid())
+  orderId     String
+  order       Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  status      OrderStatus
+  title       String
+  description String
+  location    String?
+  createdAt   DateTime    @default(now())
+
+  @@index([orderId, createdAt])
 }
 
 model WishlistItem {

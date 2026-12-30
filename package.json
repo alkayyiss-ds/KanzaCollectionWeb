@@ -10,7 +10,8 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "bot": "node scripts/telegram-polling.mjs"
+    "bot": "node scripts/telegram-polling.mjs",
+    "admin": "node local-admin/server.mjs"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",

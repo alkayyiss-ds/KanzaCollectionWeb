@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { prisma } from "@/backend/db/prisma";
+import { OrderService } from "@/backend/services/order.service";
 import { getAuthenticatedUserId } from "@/security/auth";
 import { BottomNav } from "@/frontend/components/layout/BottomNav";
 import { MobilePageHeader } from "@/frontend/components/layout/MobilePageHeader";
@@ -41,6 +42,8 @@ export default async function ProfilePage({ searchParams }: ProfilePageProps) {
     redirect("/login");
   }
 
+  const userOrders = await OrderService.listUserOrders(userId).catch(() => []);
+
   const defaultAddr = user.addresses[0];
   const prefs = (user.preferences ?? {}) as UserPreferences;
 
@@ -69,6 +72,7 @@ export default async function ProfilePage({ searchParams }: ProfilePageProps) {
         <ProfileClient
           initialProfile={initialProfile}
           justVerified={verified === "1"}
+          userOrders={userOrders}
         />
       </div>
 

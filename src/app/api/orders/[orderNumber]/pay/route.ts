@@ -4,6 +4,7 @@ import { prisma } from "@/backend/db/prisma";
 import { OrderService } from "@/backend/services/order.service";
 import { getAuthenticatedUserId } from "@/security/auth";
 import { checkRateLimit } from "@/security/rate-limit";
+import { getTrustedClientIp } from "@/security/http-policy";
 
 const orderNumberSchema = z
   .string()
@@ -26,10 +27,7 @@ export async function POST(
       );
     }
 
-    const clientIp =
-      request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
-      request.headers.get("x-real-ip") ??
-      "unknown";
+    const clientIp = getTrustedClientIp(request.headers);
     const rl = await checkRateLimit(`order-pay:${clientIp}`, 15, 60);
     if (!rl.allowed) {
       return NextResponse.json(

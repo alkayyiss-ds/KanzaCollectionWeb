@@ -15,6 +15,10 @@ export const metadata: Metadata = {
   title: "Kanza Collection — Busana Muslim, Modest Wear & Parfume",
   description:
     "Belanja koleksi baju muslim terbaru di Kanza Collection: Men Outfit, Women Outfit, Bag, dan Parfume berkualitas dengan pembayaran instan.",
+  icons: {
+    icon: "/images/kanza-logo-burgundy.png",
+    apple: "/images/kanza-logo-burgundy.png",
+  },
 };
 
 export default function RootLayout({

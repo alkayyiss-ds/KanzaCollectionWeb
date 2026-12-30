@@ -11,6 +11,7 @@ import {
 import { syncNewProductToWorkspace } from "@/backend/integrations/google-workspace.client";
 import { prisma } from "@/backend/db/prisma";
 import { timingSafeEqualStrings } from "@/security/crypto";
+import { detectImageFormat } from "@/security/image-validation";
 
 const telegramUpdateSchema = z.object({
   message: z
@@ -50,7 +51,8 @@ async function downloadTelegramPhoto(fileId: string, prefix: string): Promise<st
 
   try {
     const infoRes = await fetch(
-      `https://api.telegram.org/bot${token}/getFile?file_id=${encodeURIComponent(fileId)}`
+      `https://api.telegram.org/bot${token}/getFile?file_id=${encodeURIComponent(fileId)}`,
+      { signal: AbortSignal.timeout(10000) }
     );
     const info = (await infoRes.json()) as {
       ok?: boolean;
@@ -63,26 +65,35 @@ async function downloadTelegramPhoto(fileId: string, prefix: string): Promise<st
       filePath.includes("..") ||
       !/^[a-zA-Z0-9/_.-]+$/.test(filePath)
     ) {
+      console.error("[TG_PHOTO] Invalid getFile response for prefix:", prefix);
       return fallback;
     }
 
     const imgRes = await fetch(
-      `https://api.telegram.org/file/bot${token}/${filePath}`
+      `https://api.telegram.org/file/bot${token}/${filePath}`,
+      { signal: AbortSignal.timeout(15000) }
     );
-    if (!imgRes.ok) return fallback;
-
-    const contentType = imgRes.headers.get("content-type") ?? "";
-    if (!contentType.startsWith("image/")) {
+    if (!imgRes.ok) {
+      console.error("[TG_PHOTO] File download HTTP status:", imgRes.status);
       return fallback;
     }
 
     const contentLength = Number(imgRes.headers.get("content-length") ?? "0");
     if (contentLength > MAX_PHOTO_BYTES) {
+      console.error("[TG_PHOTO] File exceeds 5MB limit:", contentLength);
       return fallback;
     }
 
     const buffer = Buffer.from(await imgRes.arrayBuffer());
     if (buffer.byteLength > MAX_PHOTO_BYTES) {
+      console.error("[TG_PHOTO] Buffer exceeds 5MB limit:", buffer.byteLength);
+      return fallback;
+    }
+
+    // Validate actual binary image magic bytes (Telegram often sends application/octet-stream)
+    const detected = detectImageFormat(buffer);
+    if (!detected) {
+      console.error("[TG_PHOTO] Unsupported binary format for prefix:", prefix);
       return fallback;
     }
 
@@ -91,11 +102,15 @@ async function downloadTelegramPhoto(fileId: string, prefix: string): Promise<st
     const uploadPreset = process.env.CLOUDINARY_UPLOAD_PRESET?.trim();
     if (cloudName && uploadPreset) {
       const form = new FormData();
-      form.append("file", new Blob([buffer], { type: contentType }), `${prefix}.jpg`);
+      form.append(
+        "file",
+        new Blob([buffer], { type: detected.mime }),
+        `${prefix}.${detected.ext}`
+      );
       form.append("upload_preset", uploadPreset);
       const cloudRes = await fetch(
         `https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/image/upload`,
-        { method: "POST", body: form }
+        { method: "POST", body: form, signal: AbortSignal.timeout(15000) }
       );
       if (cloudRes.ok) {
         const cloudData = (await cloudRes.json()) as { secure_url?: string };
@@ -106,10 +121,11 @@ async function downloadTelegramPhoto(fileId: string, prefix: string): Promise<st
     const safePrefix = prefix.replace(/[^a-z0-9_-]/gi, "");
     const uploadsDir = path.resolve(process.cwd(), "public", "uploads");
     await fs.mkdir(uploadsDir, { recursive: true });
-    const filename = `${safePrefix || "upload"}.jpg`;
+    const filename = `${safePrefix || "upload"}.${detected.ext}`;
     await fs.writeFile(path.join(uploadsDir, filename), buffer);
     return `/uploads/${filename}`;
-  } catch {
+  } catch (err) {
+    console.error("[TG_PHOTO] Exception:", err instanceof Error ? err.message : "unknown");
     return fallback;
   }
 }
@@ -204,7 +220,9 @@ export async function POST(request: NextRequest) {
             productCode,
             name: productName,
             slug: productSlug,
-            description: `${productName} dari ${brandName}. Diunggah via Admin Telegram Bot.`,
+            description:
+              result.session.description ||
+              `${productName} dari ${brandName}. Koleksi busana muslim & modest wear Kanza Collection.`,
             basePrice: result.session.originalPrice ?? 0,
             promoPrice: result.session.promoPrice ?? null,
             weightGrams: 350,

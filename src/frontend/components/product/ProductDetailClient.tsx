@@ -263,8 +263,14 @@ export function ProductDetailClient({
             {/* Brand / Store Info */}
             <div className="mt-4 flex items-center justify-between rounded-2xl bg-[#F5F3EE] p-3">
               <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#24354F] text-xs font-extrabold text-[#F7D3B5]">
-                  {"//"}
+                <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-xl bg-[#4A0E17]">
+                  <Image
+                    src="/images/kanza-logo-burgundy.png"
+                    alt="Kanza Collection"
+                    fill
+                    sizes="40px"
+                    className="object-cover scale-[1.45]"
+                  />
                 </div>
                 <div>
                   <div className="flex items-center gap-1">

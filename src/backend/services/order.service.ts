@@ -38,6 +38,16 @@ export class OrderService {
           where: { orderId: order.id, status: "PENDING" },
           data: { status: "EXPIRED" },
         });
+
+        await tx.orderTrackingEvent.create({
+          data: {
+            orderId: order.id,
+            status: "CANCELLED",
+            title: "Pesanan Kedaluwarsa",
+            description: "Batas waktu pembayaran 15 menit berakhir. Stok dikembalikan.",
+            location: "Sistem",
+          },
+        });
         return true;
       });
       if (cancelled) releasedCount += 1;
@@ -57,7 +67,11 @@ export class OrderService {
       where: { userId },
       orderBy: { createdAt: "desc" },
       take: 30,
-      include: { items: true, payment: true },
+      include: {
+        items: true,
+        payment: true,
+        trackingEvents: { orderBy: { createdAt: "asc" } },
+      },
     });
 
     return rows.map((r) => ({
@@ -69,9 +83,11 @@ export class OrderService {
       shippingCost: r.shippingCost,
       courierCode: r.courierCode,
       status: r.status,
+      trackingNumber: r.trackingNumber,
       createdAtIso: r.createdAt.toISOString(),
       expiresAtIso: r.expiresAt.toISOString(),
       paymentUrl: r.payment?.paymentUrl ?? null,
+      snapToken: r.payment?.snapToken ?? null,
       paymentProvider: r.payment?.provider ?? "QRIS_DEMO",
       items: r.items.map((i) => ({
         id: i.id,
@@ -79,6 +95,14 @@ export class OrderService {
         variantSnapshot: i.variantSnapshot,
         priceAtPurchase: i.priceAtPurchase,
         quantity: i.quantity,
+      })),
+      trackingEvents: r.trackingEvents.map((ev) => ({
+        id: ev.id,
+        status: ev.status,
+        title: ev.title,
+        description: ev.description,
+        location: ev.location,
+        createdAtIso: ev.createdAt.toISOString(),
       })),
     }));
   }
@@ -105,6 +129,16 @@ export class OrderService {
       await tx.payment.updateMany({
         where: { orderId },
         data: { status: paymentStatus },
+      });
+
+      await tx.orderTrackingEvent.create({
+        data: {
+          orderId,
+          status: "CANCELLED",
+          title: paymentStatus === "EXPIRED" ? "Pembayaran Kedaluwarsa" : "Pembayaran Dibatalkan",
+          description: "Pesanan dibatalkan dan stok produk telah dikembalikan.",
+          location: "Sistem",
+        },
       });
       return true;
     });
@@ -136,6 +170,16 @@ export class OrderService {
       await tx.payment.updateMany({
         where: { orderId },
         data: { status: "PAID", paidAt },
+      });
+
+      await tx.orderTrackingEvent.create({
+        data: {
+          orderId,
+          status: "PAID",
+          title: "Pembayaran Diterima",
+          description: "Pembayaran terverifikasi. Pesanan sedang dipersiapkan oleh Kanza Collection.",
+          location: "Kab. Situbondo",
+        },
       });
       return true;
     });

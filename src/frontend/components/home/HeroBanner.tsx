@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { ArrowRight, Leaf, Layers, Truck, Sparkles } from "lucide-react";
+import { ArrowRight, Leaf, Layers, ShieldCheck, Sparkles } from "lucide-react";
 
 interface HeroBannerProps {
   readonly onSelectCategory?: (slug: string) => void;
@@ -9,7 +9,7 @@ interface HeroBannerProps {
 const TRUST_CARDS = [
   { icon: Leaf, label: "Bahan Premium" },
   { icon: Layers, label: "Potongan Modern" },
-  { icon: Truck, label: "Gratis Ongkir" },
+  { icon: ShieldCheck, label: "Pembayaran Aman" },
 ] as const;
 
 export function HeroBanner({ onSelectCategory, onFilterPromo }: HeroBannerProps) {

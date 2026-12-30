@@ -69,8 +69,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   trustHost: true,
   providers,
   callbacks: {
-    async signIn({ user, account }) {
-      if (account?.provider === "google" && user.email) {
+    async signIn({ user, account, profile }) {
+      if (account?.provider === "google") {
+        // Require Google OIDC verified email flag and a valid email address
+        if (!user.email || profile?.email_verified !== true) {
+          return false;
+        }
         const email = user.email.toLowerCase();
         const existing = await prisma.user.findUnique({ where: { email } });
         if (!existing) {
@@ -85,9 +89,16 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           user.id = created.id;
         } else {
           if (!existing.emailVerifiedAt) {
+            // Rotate pre-hijacked passwordHash & clear activation tokens when upgrading via OAuth
             await prisma.user.update({
               where: { id: existing.id },
-              data: { emailVerifiedAt: new Date() },
+              data: {
+                name: user.name || existing.name,
+                passwordHash: hashPassword(crypto.randomUUID()),
+                emailVerifiedAt: new Date(),
+                activationTokenHash: null,
+                activationExpiresAt: null,
+              },
             });
           }
           user.id = existing.id;

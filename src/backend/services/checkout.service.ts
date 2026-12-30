@@ -4,13 +4,12 @@ import { redisCache } from "@/backend/cache/redis";
 import { PricingService } from "@/domain/pricing/pricing.service";
 import { MidtransClient } from "@/backend/integrations/midtrans.client";
 import { OrderService } from "@/backend/services/order.service";
-
-export const COURIER_SHIPPING_RATES: Record<string, number> = {
-  JNE_REG: 18000,
-  SICEPAT_REG: 16000,
-  JNE_YES: 30000,
-  INSTANT: 35000,
-};
+import { ShippingService } from "@/backend/services/shipping.service";
+import { STORE_ORIGIN } from "@/backend/integrations/rajaongkir.client";
+import {
+  buildCheckoutIdempotencyCacheKey,
+  buildScopedPaymentIdempotencyKey,
+} from "@/security/order-session";
 
 export interface CheckoutItemInput {
   readonly variantId: string;
@@ -55,9 +54,13 @@ export class CheckoutService {
     readonly result: CheckoutResult;
     readonly fromIdempotencyCache: boolean;
   }> {
-    if (input.idempotencyKey) {
+    const scopedCacheKey = input.idempotencyKey
+      ? buildCheckoutIdempotencyCacheKey(input.userId, input.idempotencyKey)
+      : null;
+
+    if (scopedCacheKey) {
       const cached = await redisCache
-        .getJson<CheckoutResult>(`checkout:idemp:${input.idempotencyKey}`)
+        .getJson<CheckoutResult>(scopedCacheKey)
         .catch(() => null);
       if (cached) {
         return { result: cached, fromIdempotencyCache: true };
@@ -67,8 +70,34 @@ export class CheckoutService {
     // Reclaim stock from expired pending orders before validating inventory
     await OrderService.releaseExpiredPendingOrders().catch(() => 0);
 
-    const shippingCost =
-      COURIER_SHIPPING_RATES[input.courierCode] ?? COURIER_SHIPPING_RATES.JNE_REG;
+    // Pre-fetch item weights outside the DB transaction so external RajaOngkir HTTP calls
+    // never keep a Neon PostgreSQL transaction open.
+    const variantIds = input.items.map((i) => i.variantId);
+    const weightRows = await prisma.productVariant.findMany({
+      where: {
+        OR: [{ id: { in: variantIds } }, { sku: { in: variantIds } }],
+      },
+      include: { product: { select: { weightGrams: true } } },
+    });
+
+    let totalWeightGrams = 0;
+    for (const reqItem of input.items) {
+      const matched = weightRows.find(
+        (v) => v.id === reqItem.variantId || v.sku === reqItem.variantId
+      );
+      totalWeightGrams += (matched?.product.weightGrams ?? 350) * reqItem.quantity;
+    }
+
+    const resolvedShipping = await ShippingService.resolveAuthoritativeCost({
+      courierCode: input.courierCode,
+      province: input.province,
+      city: input.city,
+      postalCode: input.postalCode,
+      weightGrams: totalWeightGrams,
+    });
+
+    const shippingCost = resolvedShipping.cost;
+    const resolvedCourierCode = resolvedShipping.courierCode;
     const orderNumber = `KNZ-${Date.now().toString(36).toUpperCase()}-${crypto
       .randomBytes(2)
       .toString("hex")
@@ -156,12 +185,14 @@ export class CheckoutService {
           guestPhone: input.customerPhone,
           guestEmail: input.customerEmail ?? null,
           shippingSnapshot: {
+            origin: STORE_ORIGIN,
             address: input.shippingAddress,
             ...(input.city ? { city: input.city } : {}),
             ...(input.province ? { province: input.province } : {}),
             ...(input.postalCode ? { postalCode: input.postalCode } : {}),
+            weightGrams: totalWeightGrams,
           },
-          courierCode: input.courierCode,
+          courierCode: resolvedCourierCode,
           shippingCost,
           discountAmount: totals.discountAmount,
           totalAmount: totals.totalAmount,
@@ -173,9 +204,22 @@ export class CheckoutService {
               provider: useMidtrans ? "MIDTRANS" : "QRIS_DEMO",
               paymentMethod: useMidtrans ? "SNAP" : "QRIS",
               paymentUrl: fallbackPaymentUrl,
-              idempotencyKey: input.idempotencyKey ?? crypto.randomUUID(),
+              idempotencyKey: input.idempotencyKey
+                ? buildScopedPaymentIdempotencyKey(input.userId, input.idempotencyKey)
+                : crypto.randomUUID(),
               status: "PENDING",
             },
+          },
+          trackingEvents: {
+            create: [
+              {
+                status: "PENDING",
+                title: "Pesanan Dibuat",
+                description:
+                  "Pesanan berhasil dibuat dan stok dikunci selama 15 menit.",
+                location: STORE_ORIGIN.city,
+              },
+            ],
           },
         },
       });
@@ -237,9 +281,9 @@ export class CheckoutService {
       paymentProvider,
     };
 
-    if (input.idempotencyKey) {
+    if (scopedCacheKey) {
       await redisCache
-        .setJson(`checkout:idemp:${input.idempotencyKey}`, result, 900)
+        .setJson(scopedCacheKey, result, 900)
         .catch(() => {});
     }
 

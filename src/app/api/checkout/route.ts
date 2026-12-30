@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/backend/db/prisma";
 import {
-  COURIER_SHIPPING_RATES,
   CheckoutService,
   CheckoutServiceError,
 } from "@/backend/services/checkout.service";
@@ -13,6 +12,7 @@ import {
   getOrderSessionCookieOptions,
 } from "@/security/order-session";
 import { getAuthenticatedUserId } from "@/security/auth";
+import { getTrustedClientIp } from "@/security/http-policy";
 
 const checkoutSchema = z.object({
   customerName: z
@@ -35,10 +35,7 @@ const checkoutSchema = z.object({
   courierCode: z
     .string()
     .trim()
-    .refine(
-      (code) => Object.prototype.hasOwnProperty.call(COURIER_SHIPPING_RATES, code),
-      "Kurir pengiriman tidak valid"
-    ),
+    .regex(/^[A-Z0-9_]{2,32}$/i, "Kurir pengiriman tidak valid"),
   items: z
     .array(
       z.object({
@@ -79,11 +76,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const clientIp =
-      request.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() ??
-      request.headers.get("x-real-ip")?.trim() ??
-      request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() ??
-      "unknown";
+    const clientIp = getTrustedClientIp(request.headers);
     const rl = await checkRateLimit(`checkout:${clientIp}:${userId}`, 12, 60);
     if (!rl.allowed) {
       return NextResponse.json(

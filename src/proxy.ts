@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { applySecurityHeaders, isSameOriginAllowed } from "@/security/headers";
+import { getTrustedClientIp, isPrivateRoutePath } from "@/security/http-policy";
 
 interface RateBucket {
   count: number;
@@ -8,21 +9,6 @@ interface RateBucket {
 
 const MAX_BUCKETS = 5000;
 const rateBuckets = new Map<string, RateBucket>();
-
-function getClientIp(request: NextRequest): string {
-  const platformIp =
-    request.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() ??
-    request.headers.get("cf-connecting-ip")?.trim() ??
-    request.headers.get("x-real-ip")?.trim();
-  if (platformIp) return platformIp;
-
-  const forwarded = request.headers.get("x-forwarded-for");
-  if (forwarded) {
-    // Use right-most proxy hop to make client spoofing harder
-    return forwarded.split(",").at(-1)?.trim() || "unknown";
-  }
-  return "unknown";
-}
 
 function checkProxyRateLimit(
   key: string,
@@ -58,6 +44,7 @@ function checkProxyRateLimit(
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  const isPrivate = isPrivateRoutePath(pathname);
 
   if (pathname.startsWith("/api/")) {
     const isExternalWebhook =
@@ -67,18 +54,20 @@ export function proxy(request: NextRequest) {
     const isMutating = ["POST", "PUT", "PATCH", "DELETE"].includes(request.method);
     if (isMutating && !isExternalWebhook && !isSameOriginAllowed(request)) {
       return applySecurityHeaders(
-        NextResponse.json({ error: "Forbidden origin" }, { status: 403 })
+        NextResponse.json({ error: "Forbidden origin" }, { status: 403 }),
+        { isPrivate: true }
       );
     }
 
     const contentLength = Number(request.headers.get("content-length") ?? "0");
     if (Number.isFinite(contentLength) && contentLength > 1024 * 1024) {
       return applySecurityHeaders(
-        NextResponse.json({ error: "Payload too large" }, { status: 413 })
+        NextResponse.json({ error: "Payload too large" }, { status: 413 }),
+        { isPrivate: true }
       );
     }
 
-    const ip = getClientIp(request);
+    const ip = getTrustedClientIp(request.headers);
     const isCheckout = pathname === "/api/checkout";
     const limit = isCheckout ? 12 : isExternalWebhook ? 60 : 40;
     const rl = checkProxyRateLimit(
@@ -93,11 +82,11 @@ export function proxy(request: NextRequest) {
         { status: 429 }
       );
       res.headers.set("Retry-After", String(rl.retryAfterSec));
-      return applySecurityHeaders(res);
+      return applySecurityHeaders(res, { isPrivate: true });
     }
   }
 
-  return applySecurityHeaders(NextResponse.next());
+  return applySecurityHeaders(NextResponse.next(), { isPrivate });
 }
 
 export const config = {

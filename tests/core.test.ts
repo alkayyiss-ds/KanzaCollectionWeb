@@ -89,7 +89,14 @@ describe("Telegram Bot Parsers & Conversational Flow", () => {
     expect(r1.session?.step).toBe("WAIT_BRAND");
 
     const r2 = advanceTelegramSession(uid, "Velora Store");
-    expect(r2.session?.step).toBe("WAIT_SIZE_STOCK");
+    expect(r2.session?.step).toBe("WAIT_DESCRIPTION");
+
+    const rDesc = advanceTelegramSession(
+      uid,
+      "Kemeja linen katun premium adem nyaman dipakai sepanjang hari."
+    );
+    expect(rDesc.session?.step).toBe("WAIT_SIZE_STOCK");
+    expect(rDesc.session?.description).toContain("linen katun premium");
 
     const r3 = advanceTelegramSession(uid, "M:10, L:8");
     expect(r3.session?.step).toBe("WAIT_ORIGINAL_PRICE");

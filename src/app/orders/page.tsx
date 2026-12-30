@@ -1,3 +1,4 @@
+import { MidtransClient } from "@/backend/integrations/midtrans.client";
 import { OrderService } from "@/backend/services/order.service";
 import { BottomNav } from "@/frontend/components/layout/BottomNav";
 import { MobilePageHeader } from "@/frontend/components/layout/MobilePageHeader";
@@ -16,6 +17,8 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
   const allowDemoPayment =
     process.env.ALLOW_DEMO_PAYMENT === "true" ||
     process.env.NODE_ENV !== "production";
+
+  const midtrans = MidtransClient.getPublicClientConfig();
 
   let orderViews: OrderView[] = [];
   try {
@@ -36,6 +39,8 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
           orders={orderViews}
           highlightedOrderNumber={created}
           allowDemoPayment={allowDemoPayment}
+          midtransClientKey={midtrans.clientKey}
+          isMidtransProduction={midtrans.isProduction}
         />
       </div>
 

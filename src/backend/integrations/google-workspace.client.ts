@@ -48,6 +48,7 @@ export class GoogleWorkspaceClient {
         timestamp: new Date().toISOString(),
         data: payload,
       }),
+      signal: AbortSignal.timeout(8000),
     });
 
     if (!response.ok) {

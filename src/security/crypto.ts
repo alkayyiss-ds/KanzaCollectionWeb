@@ -20,26 +20,29 @@ export function timingSafeEqualStrings(a: string, b: string): boolean {
 }
 
 /**
- * Returns the HMAC secret used for signing order-access cookies.
- * Prefers SESSION_SECRET; falls back to an ephemeral runtime secret if unset.
+ * Returns the HMAC secret used for signing order-access and user-session cookies.
+ * Enforces key separation: refuses to derive session secrets from DATABASE_URL or payment keys.
+ * Fails closed at production runtime when SESSION_SECRET / AUTH_SECRET is missing.
  */
 export function getSessionSecret(): string {
-  const configured = process.env.SESSION_SECRET?.trim();
-  if (configured && configured.length >= 16) {
-    return configured;
+  const configuredSession = process.env.SESSION_SECRET?.trim();
+  if (configuredSession && configuredSession.length >= 16) {
+    return configuredSession;
   }
 
-  // Derive from existing server-only secret if available so sessions survive dev restarts
-  const fallbackSeed =
-    process.env.TELEGRAM_WEBHOOK_SECRET ||
-    process.env.MIDTRANS_SERVER_KEY ||
-    process.env.DATABASE_URL;
+  const configuredAuth = process.env.AUTH_SECRET?.trim();
+  if (configuredAuth && configuredAuth.length >= 16) {
+    return configuredAuth;
+  }
 
-  if (fallbackSeed) {
-    return crypto
-      .createHash("sha256")
-      .update(`velora-session:${fallbackSeed}`)
-      .digest("hex");
+  const isProdRuntime =
+    process.env.NODE_ENV === "production" &&
+    process.env.NEXT_PHASE !== "phase-production-build";
+
+  if (isProdRuntime) {
+    throw new Error(
+      "SECURITY ERROR: SESSION_SECRET or AUTH_SECRET (min 16 chars, recommended 64 hex) must be configured in production."
+    );
   }
 
   if (!globalForSecret.ephemeralSessionSecret) {

@@ -1,14 +1,27 @@
 import { describe, expect, it } from "vitest";
-import { maskPhone, timingSafeEqualStrings } from "../src/security/crypto";
+import {
+  getSessionSecret,
+  maskPhone,
+  timingSafeEqualStrings,
+} from "../src/security/crypto";
 import {
   appendOrderToSessionToken,
+  buildCheckoutIdempotencyCacheKey,
+  buildScopedPaymentIdempotencyKey,
   createOrderSessionToken,
   verifyOrderSessionToken,
 } from "../src/security/order-session";
+import {
+  getTrustedClientIp,
+  isOriginHeaderAllowed,
+  isPrivateRoutePath,
+} from "../src/security/http-policy";
 import { checkRateLimit } from "../src/security/rate-limit";
 import { verifyMidtransSignature } from "../src/security/payment-signature";
 import { MidtransClient } from "../src/backend/integrations/midtrans.client";
-import { COURIER_SHIPPING_RATES } from "../src/backend/services/checkout.service";
+import { STORE_ORIGIN } from "../src/backend/integrations/rajaongkir.client";
+import { computeZoneFallbackRates } from "../src/backend/services/shipping.service";
+import { detectImageFormat } from "../src/security/image-validation";
 
 describe("Security Layer: Crypto & PII Masking", () => {
   it("compares strings in constant time and rejects mismatches or empties", () => {
@@ -79,7 +92,7 @@ describe("Security Layer: Rate Limiter & Fail-Closed Signatures", () => {
     ).toBe(false);
   });
 
-  it("rejects placeholder Midtrans server keys and validates courier rates", () => {
+  it("rejects placeholder Midtrans server keys and computes Situbondo shipping rates", () => {
     const prev = process.env.MIDTRANS_SERVER_KEY;
     process.env.MIDTRANS_SERVER_KEY = "SB-Mid-server-xxxx";
     expect(MidtransClient.isConfigured()).toBe(false);
@@ -88,7 +101,134 @@ describe("Security Layer: Rate Limiter & Fail-Closed Signatures", () => {
     expect(MidtransClient.isConfigured()).toBe(true);
     process.env.MIDTRANS_SERVER_KEY = prev;
 
-    expect(COURIER_SHIPPING_RATES.JNE_REG).toBe(18000);
-    expect(COURIER_SHIPPING_RATES.SICEPAT_REG).toBe(16000);
+    expect(STORE_ORIGIN.postalCode).toBe("68312");
+    const localRates = computeZoneFallbackRates({
+      province: "Jawa Timur",
+      city: "Kab. Situbondo",
+      weightGrams: 700,
+    });
+    const jakartaRates = computeZoneFallbackRates({
+      province: "DKI Jakarta",
+      city: "Kota Jakarta Pusat",
+      weightGrams: 1500,
+    });
+    expect(localRates[0].cost).toBeLessThan(jakartaRates[0].cost);
+  });
+
+  it("detects valid image magic bytes and rejects non-image payloads", () => {
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+    const fakeHtml = Buffer.from("<html><body>bad</body></html>");
+
+    expect(detectImageFormat(jpeg)).toEqual({ mime: "image/jpeg", ext: "jpg" });
+    expect(detectImageFormat(png)).toEqual({ mime: "image/png", ext: "png" });
+    expect(detectImageFormat(fakeHtml)).toBeNull();
+  });
+});
+
+describe("Security Layer: Audit Remediations (Vercel + Cloudflare)", () => {
+  it("isolates checkout idempotency cache and payment keys per userId", () => {
+    const keyA = buildCheckoutIdempotencyCacheKey("user-A", "same-client-key-123");
+    const keyB = buildCheckoutIdempotencyCacheKey("user-B", "same-client-key-123");
+    expect(keyA).not.toBe(keyB);
+    expect(keyA).toContain("user-A");
+
+    expect(buildScopedPaymentIdempotencyKey("user-A", "k1")).not.toBe(
+      buildScopedPaymentIdempotencyKey("user-B", "k1")
+    );
+  });
+
+  it("extracts trusted edge/platform IP and rejects left-most XFF spoofing", () => {
+    const vercelHeaders = new Headers({
+      "x-vercel-forwarded-for": "203.0.113.5, 10.0.0.1",
+      "x-forwarded-for": "1.2.3.4, 203.0.113.5",
+    });
+    expect(getTrustedClientIp(vercelHeaders)).toBe("203.0.113.5");
+
+    const cfHeaders = new Headers({
+      "cf-connecting-ip": "198.51.100.42",
+      "x-forwarded-for": "9.9.9.9, 198.51.100.42",
+    });
+    expect(getTrustedClientIp(cfHeaders)).toBe("198.51.100.42");
+
+    const xffOnly = new Headers({
+      "x-forwarded-for": "spoofed.ip, 198.51.100.77",
+    });
+    expect(getTrustedClientIp(xffOnly)).toBe("198.51.100.77");
+  });
+
+  it("rejects cross-site mutating requests via Origin, Sec-Fetch-Site, and Referer", () => {
+    expect(
+      isOriginHeaderAllowed(
+        new Headers({ host: "kanza.com", origin: "https://kanza.com" })
+      )
+    ).toBe(true);
+    expect(
+      isOriginHeaderAllowed(
+        new Headers({ host: "kanza.com", origin: "https://evil.com" })
+      )
+    ).toBe(false);
+    expect(
+      isOriginHeaderAllowed(
+        new Headers({ host: "kanza.com", origin: "not-a-url" })
+      )
+    ).toBe(false);
+    expect(
+      isOriginHeaderAllowed(
+        new Headers({ host: "kanza.com", "sec-fetch-site": "cross-site" })
+      )
+    ).toBe(false);
+    expect(
+      isOriginHeaderAllowed(
+        new Headers({ host: "kanza.com", referer: "https://evil.com/phish" })
+      )
+    ).toBe(false);
+    expect(
+      isOriginHeaderAllowed(
+        new Headers({ host: "kanza.com", referer: "https://kanza.com/cart" })
+      )
+    ).toBe(true);
+  });
+
+  it("marks API and authenticated customer pages as private no-store", () => {
+    expect(isPrivateRoutePath("/api/profile")).toBe(true);
+    expect(isPrivateRoutePath("/api/search")).toBe(true);
+    expect(isPrivateRoutePath("/profile")).toBe(true);
+    expect(isPrivateRoutePath("/orders")).toBe(true);
+    expect(isPrivateRoutePath("/cart")).toBe(true);
+    expect(isPrivateRoutePath("/wishlist")).toBe(true);
+    expect(isPrivateRoutePath("/")).toBe(false);
+    expect(isPrivateRoutePath("/produk/gamis-noura")).toBe(false);
+  });
+
+  it("refuses to derive production session secret from DATABASE_URL or MIDTRANS_SERVER_KEY", () => {
+    const prevNodeEnv = process.env.NODE_ENV;
+    const prevPhase = process.env.NEXT_PHASE;
+    const prevSession = process.env.SESSION_SECRET;
+    const prevAuth = process.env.AUTH_SECRET;
+    const prevDb = process.env.DATABASE_URL;
+
+    try {
+      (process.env as Record<string, string | undefined>).NODE_ENV = "production";
+      delete process.env.NEXT_PHASE;
+      delete process.env.SESSION_SECRET;
+      delete process.env.AUTH_SECRET;
+      process.env.DATABASE_URL = "postgresql://user:pass@localhost/db";
+
+      expect(() => getSessionSecret()).toThrow(/SESSION_SECRET or AUTH_SECRET/);
+
+      process.env.SESSION_SECRET = "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6";
+      expect(getSessionSecret()).toBe("a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6");
+    } finally {
+      (process.env as Record<string, string | undefined>).NODE_ENV = prevNodeEnv;
+      if (prevPhase === undefined) delete process.env.NEXT_PHASE;
+      else process.env.NEXT_PHASE = prevPhase;
+      if (prevSession === undefined) delete process.env.SESSION_SECRET;
+      else process.env.SESSION_SECRET = prevSession;
+      if (prevAuth === undefined) delete process.env.AUTH_SECRET;
+      else process.env.AUTH_SECRET = prevAuth;
+      if (prevDb === undefined) delete process.env.DATABASE_URL;
+      else process.env.DATABASE_URL = prevDb;
+    }
   });
 });

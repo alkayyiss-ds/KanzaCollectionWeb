@@ -225,14 +225,20 @@ export function HomeClient({
           <Menu className="h-5 w-5" />
         </button>
 
-        <div className="flex items-center gap-1.5">
-          <span className="text-base font-black tracking-tighter text-[#24354F]">
-            {"//"}
-          </span>
+        <Link href="/" className="flex items-center gap-2">
+          <div className="relative h-8 w-8 shrink-0 overflow-hidden rounded-lg bg-[#4A0E17]">
+            <Image
+              src="/images/kanza-logo-burgundy.png"
+              alt={STORE_NAME}
+              fill
+              sizes="32px"
+              className="object-cover scale-[1.45]"
+            />
+          </div>
           <span className="text-base font-extrabold tracking-tight text-[#1A2233]">
             {STORE_NAME}
           </span>
-        </div>
+        </Link>
 
         <button
           type="button"

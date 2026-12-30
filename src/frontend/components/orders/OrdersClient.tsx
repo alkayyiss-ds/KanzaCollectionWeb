@@ -3,9 +3,18 @@
 import { useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Clock, ExternalLink, PackageCheck, XCircle } from "lucide-react";
+import { CheckCircle2, Clock, CreditCard, PackageCheck, XCircle } from "lucide-react";
 import { formatRupiah } from "@/domain/pricing/pricing.service";
 import { EmptyState } from "@/frontend/components/layout/EmptyState";
+import {
+  MidtransSnapScript,
+  openMidtransSnapPopup,
+} from "@/frontend/components/payment/MidtransSnapScript";
+import {
+  getOrderStatusPresentation,
+  OrderTrackingTimeline,
+  TrackingEventView,
+} from "./OrderTrackingTimeline";
 
 export interface OrderViewItem {
   readonly id: string;
@@ -24,23 +33,30 @@ export interface OrderView {
   readonly shippingCost: number;
   readonly courierCode: string;
   readonly status: string;
+  readonly trackingNumber: string | null;
   readonly createdAtIso: string;
   readonly expiresAtIso: string;
   readonly paymentUrl: string | null;
+  readonly snapToken?: string | null;
   readonly paymentProvider: string;
   readonly items: readonly OrderViewItem[];
+  readonly trackingEvents: readonly TrackingEventView[];
 }
 
 interface OrdersClientProps {
   readonly orders: readonly OrderView[];
   readonly highlightedOrderNumber?: string;
   readonly allowDemoPayment?: boolean;
+  readonly midtransClientKey?: string;
+  readonly isMidtransProduction?: boolean;
 }
 
 export function OrdersClient({
   orders,
   highlightedOrderNumber,
   allowDemoPayment = false,
+  midtransClientKey = "",
+  isMidtransProduction = false,
 }: OrdersClientProps) {
   const router = useRouter();
   const [payingOrder, setPayingOrder] = useState<string | null>(null);
@@ -80,6 +96,10 @@ export function OrdersClient({
 
   return (
     <div className="space-y-4">
+      <MidtransSnapScript
+        clientKey={midtransClientKey}
+        isProduction={isMidtransProduction}
+      />
       {errorMsg && (
         <div className="rounded-2xl bg-rose-50 p-3 text-xs font-semibold text-rose-700">
           {errorMsg}
@@ -87,14 +107,11 @@ export function OrdersClient({
       )}
 
       {orders.map((order) => {
-        const isPaid = order.status === "PAID";
-        const isCancelled = order.status === "CANCELLED" || order.status === "REFUNDED";
         const isPending = order.status === "PENDING";
+        const statusUi = getOrderStatusPresentation(order.status);
         const isHighlighted = order.orderNumber === highlightedOrderNumber;
-        const hasExternalMidtransUrl = Boolean(
-          order.paymentProvider === "MIDTRANS" &&
-            order.paymentUrl &&
-            order.paymentUrl.startsWith("https://")
+        const hasEmbeddedSnap = Boolean(
+          order.paymentProvider === "MIDTRANS" && order.snapToken
         );
 
         return (
@@ -117,30 +134,16 @@ export function OrdersClient({
               </div>
 
               <span
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${
-                  isPaid
-                    ? "bg-emerald-50 text-emerald-700"
-                    : isCancelled
-                    ? "bg-rose-50 text-rose-700"
-                    : "bg-[#F7D3B5] text-[#1A2233]"
-                }`}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${statusUi.badgeClass}`}
               >
-                {isPaid ? (
-                  <>
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                    <span>Lunas (PAID)</span>
-                  </>
-                ) : isCancelled ? (
-                  <>
-                    <XCircle className="h-3.5 w-3.5" />
-                    <span>Kedaluwarsa / Dibatalkan</span>
-                  </>
+                {statusUi.isTerminalNegative ? (
+                  <XCircle className="h-3.5 w-3.5" />
+                ) : isPending ? (
+                  <Clock className="h-3.5 w-3.5" />
                 ) : (
-                  <>
-                    <Clock className="h-3.5 w-3.5" />
-                    <span>Menunggu Pembayaran</span>
-                  </>
+                  <CheckCircle2 className="h-3.5 w-3.5" />
                 )}
+                <span>{statusUi.label}</span>
               </span>
             </div>
 
@@ -177,9 +180,18 @@ export function OrdersClient({
               </span>
             </div>
 
+            <div className="mt-4">
+              <OrderTrackingTimeline
+                status={order.status}
+                courierCode={order.courierCode}
+                trackingNumber={order.trackingNumber}
+                trackingEvents={order.trackingEvents}
+              />
+            </div>
+
             {isPending && (
               <div className="mt-4 flex flex-col gap-4 rounded-2xl bg-[#F5F3EE] p-4 sm:flex-row sm:items-center sm:justify-between">
-                {hasExternalMidtransUrl ? (
+                {hasEmbeddedSnap ? (
                   <>
                     <div>
                       <p className="text-xs font-bold text-[#1A2233]">
@@ -190,18 +202,31 @@ export function OrdersClient({
                         <strong className="text-[#24354F]">
                           {formatRupiah(order.totalAmount)}
                         </strong>{" "}
-                        • Berlaku 15 menit.
+                        • Dibuka langsung di halaman ini dalam mata uang IDR.
                       </p>
                     </div>
-                    <a
-                      href={order.paymentUrl!}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const opened = openMidtransSnapPopup(order.snapToken, {
+                          onSuccess: () => router.refresh(),
+                          onPending: () => router.refresh(),
+                          onError: () =>
+                            setErrorMsg(
+                              "Terjadi gangguan membuka popup pembayaran. Coba klik lagi sebentar."
+                            ),
+                        });
+                        if (!opened) {
+                          setErrorMsg(
+                            "Modul pembayaran sedang dimuat. Silakan klik Bayar Sekarang kembali."
+                          );
+                        }
+                      }}
                       className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[#24354F] px-5 py-2.5 text-xs font-bold text-white transition hover:bg-[#19263A] shrink-0"
                     >
-                      <span>Bayar via Midtrans</span>
-                      <ExternalLink className="h-3.5 w-3.5" />
-                    </a>
+                      <CreditCard className="h-3.5 w-3.5" />
+                      <span>Bayar Sekarang</span>
+                    </button>
                   </>
                 ) : (
                   <>

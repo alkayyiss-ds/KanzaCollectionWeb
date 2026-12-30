@@ -30,6 +30,18 @@ export class MidtransClient {
     return key.length >= 20 && !key.includes("xxxx");
   }
 
+  static getPublicClientConfig(): {
+    readonly clientKey: string;
+    readonly isProduction: boolean;
+  } {
+    const rawKey = process.env.MIDTRANS_CLIENT_KEY?.trim() ?? "";
+    const valid = rawKey.length >= 10 && !rawKey.includes("xxxx");
+    return {
+      clientKey: valid ? rawKey : "",
+      isProduction: process.env.MIDTRANS_IS_PRODUCTION === "true",
+    };
+  }
+
   static getSnapBaseUrl(): string {
     return process.env.MIDTRANS_IS_PRODUCTION === "true"
       ? "https://app.midtrans.com/snap/v1/transactions"

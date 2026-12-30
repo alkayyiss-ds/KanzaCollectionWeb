@@ -5,6 +5,7 @@ import { prisma } from "@/backend/db/prisma";
 import { hashToken } from "@/security/password";
 import { sendActivationEmail } from "@/backend/integrations/email.mailer";
 import { checkRateLimit } from "@/security/rate-limit";
+import { getTrustedClientIp } from "@/security/http-policy";
 
 const resendSchema = z.object({
   email: z.string().trim().toLowerCase().email("Format email tidak valid").max(150),
@@ -12,10 +13,7 @@ const resendSchema = z.object({
 
 export async function POST(request: NextRequest) {
   try {
-    const clientIp =
-      request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
-      request.headers.get("x-real-ip") ??
-      "unknown";
+    const clientIp = getTrustedClientIp(request.headers);
 
     const body = await request.json().catch(() => null);
     const parsed = resendSchema.safeParse(body);
@@ -27,13 +25,17 @@ export async function POST(request: NextRequest) {
     }
 
     const email = parsed.data.email;
-    const rl = await checkRateLimit(`auth-resend:${clientIp}:${email}`, 3, 300);
-    if (!rl.allowed) {
+    const [ipRl, emailRl] = await Promise.all([
+      checkRateLimit(`auth-resend-ip:${clientIp}`, 10, 300),
+      checkRateLimit(`auth-resend-email:${email}`, 3, 600),
+    ]);
+    const blockedRl = !ipRl.allowed ? ipRl : !emailRl.allowed ? emailRl : null;
+    if (blockedRl) {
       return NextResponse.json(
         {
-          error: `Tunggu ${rl.resetInSeconds} detik sebelum mengirim ulang aktivasi.`,
+          error: `Tunggu ${blockedRl.resetInSeconds} detik sebelum mengirim ulang aktivasi.`,
         },
-        { status: 429, headers: { "Retry-After": String(rl.resetInSeconds) } }
+        { status: 429, headers: { "Retry-After": String(blockedRl.resetInSeconds) } }
       );
     }
 
