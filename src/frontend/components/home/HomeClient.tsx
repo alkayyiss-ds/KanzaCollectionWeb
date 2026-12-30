@@ -23,7 +23,6 @@ import { ProductCard } from "@/frontend/components/product/ProductCard";
 import { BottomNav } from "@/frontend/components/layout/BottomNav";
 import { EmptyState } from "@/frontend/components/layout/EmptyState";
 import { HeroBanner } from "./HeroBanner";
-import { CategoryBar } from "./CategoryBar";
 
 interface HomeClientProps {
   readonly products: readonly CatalogProduct[];
@@ -62,18 +61,63 @@ export function HomeClient({
     [products, categories]
   );
 
-  const brands = useMemo(() => repo.getBrands(), [repo]);
   const categoryCounts = useMemo(() => repo.getCategoryCounts(), [repo]);
+
+  const categoryScopedProducts = useMemo(
+    () =>
+      selectedCategory === "all"
+        ? products
+        : products.filter((p) => p.category.slug === selectedCategory),
+    [products, selectedCategory]
+  );
+
+  const brandsWithCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const p of categoryScopedProducts) {
+      map.set(p.brand.name, (map.get(p.brand.name) ?? 0) + 1);
+    }
+    return Array.from(map.entries())
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [categoryScopedProducts]);
+
+  const brandScopedProducts = useMemo(
+    () =>
+      selectedBrand === "all"
+        ? categoryScopedProducts
+        : categoryScopedProducts.filter((p) => p.brand.name === selectedBrand),
+    [categoryScopedProducts, selectedBrand]
+  );
 
   const availableSizes = useMemo(() => {
     const set = new Set<string>();
-    for (const p of products) {
+    for (const p of brandScopedProducts) {
       for (const v of p.variants) {
         if (v.stock > 0) set.add(v.size.toUpperCase());
       }
     }
     return Array.from(set);
-  }, [products]);
+  }, [brandScopedProducts]);
+
+  const handleCategoryChange = (nextCategory: string) => {
+    setSelectedCategory(nextCategory);
+    const nextScoped =
+      nextCategory === "all"
+        ? products
+        : products.filter((p) => p.category.slug === nextCategory);
+    if (
+      selectedBrand !== "all" &&
+      !nextScoped.some((p) => p.brand.name === selectedBrand)
+    ) {
+      setSelectedBrand("all");
+    }
+    setSelectedSize("all");
+  };
+
+  const handleBrandChange = (nextBrand: string) => {
+    setSelectedBrand(nextBrand);
+    setSelectedSize("all");
+  };
 
   const filteredProducts = useMemo(() => {
     let baseFiltered = repo.filterAndSort({
@@ -159,24 +203,50 @@ export function HomeClient({
   const renderFilterControls = () => (
     <>
       <select
-        aria-label="Filter Brand"
-        value={selectedBrand}
-        onChange={(e) => setSelectedBrand(e.target.value)}
-        className="rounded-full border border-[#E5E0D5] bg-white px-3.5 py-2 text-xs font-semibold text-[#1A2233] outline-none focus:border-[#24354F] cursor-pointer"
+        aria-label="Filter Kategori"
+        value={selectedCategory}
+        onChange={(e) => handleCategoryChange(e.target.value)}
+        className="shrink-0 rounded-full border border-[#E5E0D5] bg-white px-3.5 py-2 text-xs font-semibold text-[#1A2233] outline-none focus:border-[#24354F] cursor-pointer"
       >
-        <option value="all">Semua Brand</option>
-        {brands.map((brand) => (
-          <option key={brand} value={brand}>
-            {brand}
+        <option value="all">Semua Kategori ({products.length})</option>
+        {categories.map((cat) => (
+          <option key={cat.slug} value={cat.slug}>
+            {cat.name} ({categoryCounts[cat.slug] ?? 0})
           </option>
         ))}
+      </select>
+
+      <select
+        aria-label="Filter Brand"
+        value={selectedBrand}
+        onChange={(e) => handleBrandChange(e.target.value)}
+        className="shrink-0 rounded-full border border-[#E5E0D5] bg-white px-3.5 py-2 text-xs font-semibold text-[#1A2233] outline-none focus:border-[#24354F] cursor-pointer"
+      >
+        <option value="all">Semua Brand</option>
+        {brandsWithCounts.map((b) => (
+          <option key={b.name} value={b.name}>
+            {b.name} ({b.count})
+          </option>
+        ))}
+      </select>
+
+      <select
+        aria-label="Filter Harga"
+        value={priceRange}
+        onChange={(e) => setPriceRange(e.target.value)}
+        className="shrink-0 rounded-full border border-[#E5E0D5] bg-white px-3.5 py-2 text-xs font-semibold text-[#1A2233] outline-none focus:border-[#24354F] cursor-pointer"
+      >
+        <option value="all">Semua Harga</option>
+        <option value="under-150">Di bawah Rp 150rb</option>
+        <option value="150-300">Rp 150rb - Rp 300rb</option>
+        <option value="above-300">Di atas Rp 300rb</option>
       </select>
 
       <select
         aria-label="Filter Ukuran"
         value={selectedSize}
         onChange={(e) => setSelectedSize(e.target.value)}
-        className="rounded-full border border-[#E5E0D5] bg-white px-3.5 py-2 text-xs font-semibold text-[#1A2233] outline-none focus:border-[#24354F] cursor-pointer"
+        className="shrink-0 rounded-full border border-[#E5E0D5] bg-white px-3.5 py-2 text-xs font-semibold text-[#1A2233] outline-none focus:border-[#24354F] cursor-pointer"
       >
         <option value="all">Semua Ukuran</option>
         {availableSizes.map((size) => (
@@ -186,22 +256,10 @@ export function HomeClient({
         ))}
       </select>
 
-      <select
-        aria-label="Filter Harga"
-        value={priceRange}
-        onChange={(e) => setPriceRange(e.target.value)}
-        className="rounded-full border border-[#E5E0D5] bg-white px-3.5 py-2 text-xs font-semibold text-[#1A2233] outline-none focus:border-[#24354F] cursor-pointer"
-      >
-        <option value="all">Semua Harga</option>
-        <option value="under-150">Di bawah Rp 150rb</option>
-        <option value="150-300">Rp 150rb - Rp 300rb</option>
-        <option value="above-300">Di atas Rp 300rb</option>
-      </select>
-
       <button
         type="button"
         onClick={() => setOnlyPromo((p) => !p)}
-        className={`rounded-full px-3.5 py-2 text-xs font-semibold transition border cursor-pointer ${
+        className={`shrink-0 rounded-full px-3.5 py-2 text-xs font-semibold transition border cursor-pointer ${
           onlyPromo
             ? "border-[#24354F] bg-[#F7D3B5] text-[#1A2233]"
             : "border-[#E5E0D5] bg-white text-gray-700 hover:border-[#24354F]"
@@ -372,10 +430,11 @@ export function HomeClient({
           >
             <SlidersHorizontal className="h-4 w-4" />
           </button>
+        </div>
 
-          <div className="hidden md:flex md:items-center md:gap-2 shrink-0">
-            {renderFilterControls()}
-          </div>
+        {/* Top Filter Dropdown Bar (Desktop & Mobile): Kategori -> Brand -> Harga -> Ukuran -> Promo */}
+        <div className="mt-3 flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar md:flex-wrap md:overflow-visible md:pb-0">
+          {renderFilterControls()}
         </div>
 
         {showFilter && (
@@ -397,16 +456,9 @@ export function HomeClient({
         )}
       </div>
 
-      <CategoryBar
-        categories={categories}
-        selectedCategory={selectedCategory}
-        categoryCounts={categoryCounts}
-        onSelectCategory={setSelectedCategory}
-      />
-
       <HeroBanner
         onSelectCategory={(slug) => {
-          setSelectedCategory(slug);
+          handleCategoryChange(slug);
           document.getElementById("new-arrival")?.scrollIntoView({ behavior: "smooth" });
         }}
         onFilterPromo={() => {
@@ -453,6 +505,7 @@ export function HomeClient({
               {selectedCategory === "all"
                 ? "Semua Koleksi"
                 : categories.find((c) => c.slug === selectedCategory)?.name ?? "Koleksi"}
+              {selectedBrand !== "all" ? ` • ${selectedBrand}` : ""}
             </h2>
             <span className="text-xs font-semibold text-gray-500 md:text-sm">
               ({filteredProducts.length})

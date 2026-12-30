@@ -20,7 +20,7 @@ export function HeroBanner({ onSelectCategory, onFilterPromo }: HeroBannerProps)
         {/* Right-anchored tall portrait panel matching photo natural ratio (~1:2) */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute top-0 bottom-0 right-0 w-[48%] sm:w-[42%] md:w-[300px] lg:w-[320px]"
+          className="pointer-events-none absolute top-0 bottom-0 right-0 w-[48%] sm:w-[42%] md:w-[300px] lg:w-[320px] overflow-hidden"
         >
           <Image
             src="/sample-product/product-04.jpeg"
@@ -94,17 +94,17 @@ export function HeroBanner({ onSelectCategory, onFilterPromo }: HeroBannerProps)
           onClick={() => onSelectCategory?.("women-outfit")}
           className="group relative flex min-h-[168px] md:min-h-[210px] flex-col justify-between overflow-hidden rounded-3xl bg-[#E7E2D8] p-3.5 sm:p-4 md:p-6 text-left transition hover:shadow-md"
         >
-          <div className="pointer-events-none absolute inset-y-0 right-0 w-[56%] sm:w-[50%] md:w-[40%]">
+          <div className="pointer-events-none absolute inset-y-0 right-0 w-[56%] sm:w-[50%] md:w-[40%] overflow-hidden">
             <Image
               src="/sample-product/product-08.jpeg"
               alt="Women Outfit"
               fill
               sizes="(max-width: 640px) 28vw, (max-width: 768px) 25vw, 240px"
-              className="object-cover object-top transition-transform duration-500 group-hover:scale-105"
+              className="object-cover object-top transition-transform duration-300 group-hover:scale-105 will-change-transform"
             />
             <div
               aria-hidden="true"
-              className="absolute inset-0 bg-gradient-to-r from-[#E7E2D8] via-[#E7E2D8]/45 via-30% to-transparent"
+              className="absolute inset-y-0 -left-0.5 right-0 bg-gradient-to-r from-[#E7E2D8] via-[#E7E2D8]/50 via-35% to-transparent"
             />
           </div>
 
@@ -126,17 +126,17 @@ export function HeroBanner({ onSelectCategory, onFilterPromo }: HeroBannerProps)
           onClick={() => onSelectCategory?.("men-outfit")}
           className="group relative flex min-h-[168px] md:min-h-[210px] flex-col justify-between overflow-hidden rounded-3xl bg-[#24354F] p-3.5 sm:p-4 md:p-6 text-left text-white transition hover:shadow-md"
         >
-          <div className="pointer-events-none absolute inset-y-0 right-0 w-[56%] sm:w-[50%] md:w-[40%]">
+          <div className="pointer-events-none absolute inset-y-0 right-0 w-[56%] sm:w-[50%] md:w-[40%] overflow-hidden">
             <Image
               src="/sample-product/product-23.jpeg"
               alt="Men Outfit"
               fill
               sizes="(max-width: 640px) 28vw, (max-width: 768px) 25vw, 240px"
-              className="object-cover object-top transition-transform duration-500 group-hover:scale-105"
+              className="object-cover object-top transition-transform duration-300 group-hover:scale-105 will-change-transform"
             />
             <div
               aria-hidden="true"
-              className="absolute inset-0 bg-gradient-to-r from-[#24354F] via-[#24354F]/45 via-30% to-transparent"
+              className="absolute inset-y-0 -left-0.5 right-0 bg-gradient-to-r from-[#24354F] via-[#24354F]/50 via-35% to-transparent"
             />
           </div>
 
