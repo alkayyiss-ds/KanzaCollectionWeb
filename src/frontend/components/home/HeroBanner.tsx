@@ -36,7 +36,7 @@ export function HeroBanner({ onSelectCategory, onFilterPromo }: HeroBannerProps)
         </div>
 
         <div className="relative z-10 max-w-[58%] sm:max-w-[60%] md:max-w-lg">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#F7D3B5]/40 bg-white/10 px-2.5 py-1 text-[10px] font-semibold text-[#F7D3B5] backdrop-blur-sm sm:text-[11px] md:px-3 md:text-xs">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#F7D3B5]/40 bg-white/15 px-2.5 py-1 text-[10px] font-semibold text-[#F7D3B5] sm:text-[11px] md:px-3 md:text-xs">
             <Sparkles className="h-3 w-3 shrink-0" />
             <span>Kanza Signature • Terbaru</span>
           </span>
@@ -60,7 +60,7 @@ export function HeroBanner({ onSelectCategory, onFilterPromo }: HeroBannerProps)
               <button
                 type="button"
                 onClick={onFilterPromo}
-                className="hidden md:inline-flex items-center rounded-full border border-white/35 bg-white/10 px-4 py-2.5 text-xs font-semibold text-white backdrop-blur-sm transition hover:bg-white/20"
+                className="hidden md:inline-flex items-center rounded-full border border-white/35 bg-white/15 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-white/25"
               >
                 Lihat Promo
               </button>

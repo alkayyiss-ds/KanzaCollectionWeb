@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { revalidateTag } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import {
@@ -259,6 +260,7 @@ export async function POST(request: NextRequest) {
       });
 
       await clearTelegramSessionAsync(userKey);
+      revalidateTag("catalog", { expire: 0 });
     }
 
     await sendTelegramReply(chatId, result.reply);

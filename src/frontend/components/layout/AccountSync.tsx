@@ -1,16 +1,14 @@
 "use client";
 
 import { useEffect } from "react";
-import { usePathname } from "next/navigation";
 import { useCartStore } from "@/frontend/store/cart.store";
 
 /**
  * Synchronizes client cart & wishlist store with the authenticated user's
- * isolated PostgreSQL space so accounts never share or leak state.
+ * isolated PostgreSQL space once on mount (and on explicit auth changes)
+ * without re-fetching on every route navigation.
  */
 export function AccountSync() {
-  const pathname = usePathname();
-  const ownerUserId = useCartStore((s) => s.ownerUserId);
   const hydrateForUser = useCartStore((s) => s.hydrateForUser);
 
   useEffect(() => {
@@ -37,8 +35,8 @@ export function AccountSync() {
           return;
         }
 
-        // Only re-fetch full cart & wishlist when switching accounts or logging in
-        if (ownerUserId !== userId) {
+        const currentOwner = useCartStore.getState().ownerUserId;
+        if (currentOwner !== userId) {
           const [cartRes, wishlistRes] = await Promise.all([
             fetch("/api/cart"),
             fetch("/api/wishlist"),
@@ -62,10 +60,12 @@ export function AccountSync() {
     }
 
     sync();
+    window.addEventListener("kanza-auth-changed", sync);
     return () => {
       active = false;
+      window.removeEventListener("kanza-auth-changed", sync);
     };
-  }, [pathname, ownerUserId, hydrateForUser]);
+  }, [hydrateForUser]);
 
   return null;
 }

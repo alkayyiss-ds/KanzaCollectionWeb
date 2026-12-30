@@ -44,7 +44,7 @@ export function DesktopNav() {
 
   return (
     <>
-      <header className="hidden md:block sticky top-0 z-40 border-b border-[#E5E0D5] bg-[#F5F3EE]/95 backdrop-blur">
+      <header className="hidden md:block sticky top-0 z-40 border-b border-[#E5E0D5] bg-[#F5F3EE]">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-6 py-3.5 lg:px-8">
           {/* Brand */}
           <Link href="/" className="flex items-center gap-2.5 shrink-0 group">

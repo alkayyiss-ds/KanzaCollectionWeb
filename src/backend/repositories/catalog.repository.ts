@@ -1,3 +1,4 @@
+import { unstable_cache } from "next/cache";
 import { prisma } from "@/backend/db/prisma";
 import {
   CATEGORIES,
@@ -59,7 +60,7 @@ export class CatalogDbService {
     };
   }
 
-  async getPublishedProducts(): Promise<readonly CatalogProduct[]> {
+  private async fetchPublishedProductsRaw(): Promise<readonly CatalogProduct[]> {
     try {
       const rows = await prisma.product.findMany({
         where: { status: "PUBLISHED" },
@@ -78,7 +79,13 @@ export class CatalogDbService {
     }
   }
 
-  async getCategories(): Promise<readonly CatalogCategory[]> {
+  private getCachedPublishedProducts = unstable_cache(
+    async () => this.fetchPublishedProductsRaw(),
+    ["catalog-published-products"],
+    { revalidate: 60, tags: ["catalog"] }
+  );
+
+  private async fetchCategoriesRaw(): Promise<readonly CatalogCategory[]> {
     try {
       const rows = await prisma.category.findMany({
         orderBy: { createdAt: "asc" },
@@ -94,7 +101,25 @@ export class CatalogDbService {
     }
   }
 
+  private getCachedCategories = unstable_cache(
+    async () => this.fetchCategoriesRaw(),
+    ["catalog-categories"],
+    { revalidate: 120, tags: ["catalog"] }
+  );
+
+  async getPublishedProducts(): Promise<readonly CatalogProduct[]> {
+    return this.getCachedPublishedProducts();
+  }
+
+  async getCategories(): Promise<readonly CatalogCategory[]> {
+    return this.getCachedCategories();
+  }
+
   async findBySlug(slug: string): Promise<CatalogProduct | undefined> {
+    const products = await this.getPublishedProducts();
+    const cached = products.find((p) => p.slug === slug);
+    if (cached) return cached;
+
     try {
       const row = await prisma.product.findUnique({
         where: { slug },

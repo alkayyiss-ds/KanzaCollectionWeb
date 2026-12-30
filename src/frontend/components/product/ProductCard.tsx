@@ -49,7 +49,7 @@ export function ProductCard({ product }: ProductCardProps) {
   };
 
   return (
-    <article className="group flex flex-col justify-between rounded-2xl bg-white p-2.5 shadow-xs transition hover:shadow-md hover:shadow-[#1A2233]/8 md:p-3">
+    <article className="product-grid-item group flex flex-col justify-between rounded-2xl bg-white p-2.5 shadow-xs transition hover:shadow-md hover:shadow-[#1A2233]/8 md:p-3">
       <div>
         <div className="relative aspect-[3/4] w-full overflow-hidden rounded-xl bg-[#EFECE6]">
           <Link href={`/produk/${product.slug}`} className="relative block h-full w-full">
@@ -58,7 +58,7 @@ export function ProductCard({ product }: ProductCardProps) {
               alt={product.name}
               fill
               sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
-              className="object-cover object-top transition-transform duration-500 group-hover:scale-105"
+              className="object-cover object-top transition-transform duration-300 group-hover:scale-105"
             />
           </Link>
 
@@ -118,7 +118,7 @@ export function ProductCard({ product }: ProductCardProps) {
             type="button"
             disabled={product.variants[0].stock <= 0}
             onClick={() => handleQuickAdd(product.variants[0].id)}
-            className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#EAE5DC] py-1.5 text-xs font-bold text-[#1A2233] transition hover:bg-[#24354F] hover:text-white disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-400"
+            className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#EAE5DC] py-1.5 text-xs font-bold text-[#1A2233] transition active:scale-[0.98] hover:bg-[#24354F] hover:text-white disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-400"
           >
             {justAddedId === product.variants[0].id ? (
               <>

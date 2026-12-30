@@ -22,7 +22,7 @@ export function BottomNav() {
   return (
     <nav
       aria-label="Navigasi utama"
-      className="fixed bottom-0 left-0 right-0 z-40 rounded-t-3xl border-t border-[#E5E0D5] bg-white/95 px-4 py-2.5 shadow-[0_-8px_24px_rgba(26,34,51,0.06)] backdrop-blur md:hidden"
+      className="fixed bottom-0 left-0 right-0 z-40 rounded-t-3xl border-t border-[#E5E0D5] bg-white px-4 py-2.5 shadow-[0_-8px_24px_rgba(26,34,51,0.06)] md:hidden"
     >
       <ul className="mx-auto flex max-w-md items-center justify-around">
         {navItems.map((item) => {
@@ -33,7 +33,7 @@ export function BottomNav() {
             <li key={item.href}>
               <Link
                 href={item.href}
-                className={`relative flex flex-col items-center gap-1 rounded-2xl px-3 py-1 text-[11px] font-semibold transition ${
+                className={`relative flex flex-col items-center gap-1 rounded-2xl px-3 py-1 text-[11px] font-semibold transition active:scale-95 ${
                   isActive ? "text-[#24354F]" : "text-gray-400 hover:text-[#1A2233]"
                 }`}
               >
