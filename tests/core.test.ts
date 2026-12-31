@@ -6,6 +6,10 @@ import {
   formatRupiah,
 } from "../src/domain/pricing/pricing.service";
 import {
+  calculatePaymentAdminFee,
+  getPaymentMethodOption,
+} from "../src/domain/pricing/payment-methods";
+import {
   parsePriceInput,
   parseSizeAndStockInput,
   validatePromoAgainstOriginal,
@@ -38,17 +42,29 @@ describe("Pricing & Order Calculations", () => {
     expect(result.effectivePrice).toBe(200000);
   });
 
-  it("computes authoritative server-side order total", () => {
+  it("computes authoritative server-side order total including admin fee", () => {
     const totals = calculateOrderTotal(
       [
         { unitPrice: 175000, quantity: 2 },
         { unitPrice: 100000, quantity: 1 },
       ],
       18000,
-      20000
+      20000,
+      4000
     );
     expect(totals.subtotal).toBe(450000);
-    expect(totals.totalAmount).toBe(448000);
+    expect(totals.adminFee).toBe(4000);
+    expect(totals.totalAmount).toBe(452000);
+  });
+
+  it("calculates Midtrans admin fees deterministically per payment method", () => {
+    expect(calculatePaymentAdminFee("QRIS", 100000)).toBe(700);
+    expect(calculatePaymentAdminFee("VA", 100000)).toBe(4000);
+    expect(calculatePaymentAdminFee("EWALLET", 100000)).toBe(2000);
+    expect(calculatePaymentAdminFee("CARD", 100000)).toBe(4900);
+    expect(calculatePaymentAdminFee("RETAIL", 100000)).toBe(5000);
+    expect(calculatePaymentAdminFee("VA", 0)).toBe(0);
+    expect(getPaymentMethodOption("unknown").code).toBe("VA");
   });
 });
 

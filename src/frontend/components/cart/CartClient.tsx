@@ -16,6 +16,12 @@ import {
 import { useCartStore } from "@/frontend/store/cart.store";
 import { formatRupiah } from "@/domain/pricing/pricing.service";
 import {
+  PAYMENT_METHODS,
+  PaymentMethodCode,
+  calculatePaymentAdminFee,
+  getPaymentMethodOption,
+} from "@/domain/pricing/payment-methods";
+import {
   INDONESIA_PROVINCES,
   getCitiesByProvince,
 } from "@/data/indonesia-regions.data";
@@ -67,6 +73,7 @@ export function CartClient({
   const [city, setCity] = useState("Kab. Situbondo");
   const [postalCode, setPostalCode] = useState("");
   const [courierCode, setCourierCode] = useState<string>("JNE_REG");
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethodCode>("QRIS");
   const [shippingOptions, setShippingOptions] = useState<
     readonly ShippingOption[]
   >(DEFAULT_SHIPPING_OPTIONS);
@@ -189,6 +196,12 @@ export function CartClient({
   const selectedCourier =
     shippingOptions.find((c) => c.code === courierCode) ?? shippingOptions[0];
   const shippingCost = items.length > 0 ? selectedCourier?.cost ?? 18000 : 0;
+  const selectedPaymentOption = getPaymentMethodOption(paymentMethod);
+  const adminFee =
+    items.length > 0
+      ? calculatePaymentAdminFee(paymentMethod, subtotal + shippingCost)
+      : 0;
+  const totalPay = subtotal + shippingCost + adminFee;
   const availableCities = getCitiesByProvince(province);
 
   const handleProvinceChange = (nextProv: string) => {
@@ -243,6 +256,7 @@ export function CartClient({
           province,
           postalCode,
           courierCode: selectedCourier?.code ?? courierCode,
+          paymentMethod,
           items: items.map((i) => ({
             variantId: i.variantId,
             quantity: i.quantity,
@@ -544,6 +558,37 @@ export function CartClient({
                 ))}
               </select>
 
+              <div>
+                <label
+                  htmlFor="checkout-payment-method"
+                  className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-gray-700"
+                >
+                  <CreditCard className="h-3.5 w-3.5 text-[#24354F]" />
+                  <span>Metode Pembayaran</span>
+                </label>
+                <select
+                  id="checkout-payment-method"
+                  aria-label="Pilih metode pembayaran"
+                  value={paymentMethod}
+                  onChange={(e) =>
+                    setPaymentMethod(e.target.value as PaymentMethodCode)
+                  }
+                  className="w-full rounded-xl bg-[#F2F3F5] px-4 py-3 text-sm font-semibold text-[#1A2233] focus:outline-none"
+                >
+                  {PAYMENT_METHODS.map((pm) => {
+                    const estFee = calculatePaymentAdminFee(
+                      pm.code,
+                      subtotal + shippingCost
+                    );
+                    return (
+                      <option key={pm.code} value={pm.code}>
+                        {pm.label} — Admin {formatRupiah(estFee)} ({pm.feeLabel})
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+
               <div className="rounded-2xl bg-[#F8F9FA] p-4 space-y-1.5 text-sm tabular-nums">
                 <div className="flex justify-between text-gray-600">
                   <span>Subtotal</span>
@@ -558,9 +603,16 @@ export function CartClient({
                     {loadingRates ? "Menghitung..." : formatRupiah(shippingCost)}
                   </span>
                 </div>
+                <div className="flex justify-between text-gray-600">
+                  <span>
+                    Biaya Admin ({selectedPaymentOption.code} •{" "}
+                    {selectedPaymentOption.feeLabel})
+                  </span>
+                  <span>{formatRupiah(adminFee)}</span>
+                </div>
                 <div className="flex justify-between border-t border-gray-200 pt-2 font-extrabold text-gray-900">
                   <span>Total Bayar (IDR)</span>
-                  <span>{formatRupiah(subtotal + shippingCost)}</span>
+                  <span>{formatRupiah(totalPay)}</span>
                 </div>
               </div>
 

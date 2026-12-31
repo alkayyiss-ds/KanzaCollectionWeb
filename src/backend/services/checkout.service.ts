@@ -2,6 +2,11 @@ import crypto from "node:crypto";
 import { prisma } from "@/backend/db/prisma";
 import { redisCache } from "@/backend/cache/redis";
 import { PricingService } from "@/domain/pricing/pricing.service";
+import {
+  calculatePaymentAdminFee,
+  getPaymentMethodOption,
+  PaymentMethodCode,
+} from "@/domain/pricing/payment-methods";
 import { MidtransClient } from "@/backend/integrations/midtrans.client";
 import { OrderService } from "@/backend/services/order.service";
 import { ShippingService } from "@/backend/services/shipping.service";
@@ -26,6 +31,7 @@ export interface CheckoutInput {
   readonly province?: string;
   readonly postalCode?: string;
   readonly courierCode: string;
+  readonly paymentMethod?: PaymentMethodCode;
   readonly items: readonly CheckoutItemInput[];
   readonly idempotencyKey?: string | null;
 }
@@ -34,6 +40,8 @@ export interface CheckoutResult {
   readonly orderNumber: string;
   readonly status: string;
   readonly totalAmount: number;
+  readonly adminFee: number;
+  readonly paymentMethod: PaymentMethodCode;
   readonly expiresInMinutes: number;
   readonly paymentUrl: string;
   readonly snapToken?: string;
@@ -98,6 +106,7 @@ export class CheckoutService {
 
     const shippingCost = resolvedShipping.cost;
     const resolvedCourierCode = resolvedShipping.courierCode;
+    const paymentOption = getPaymentMethodOption(input.paymentMethod);
     const orderNumber = `KNZ-${Date.now().toString(36).toUpperCase()}-${crypto
       .randomBytes(2)
       .toString("hex")
@@ -110,7 +119,7 @@ export class CheckoutService {
       (process.env.PAYMENT_PROVIDER ?? "MIDTRANS") === "MIDTRANS" &&
       MidtransClient.isConfigured();
 
-    const { createdOrder, preparedItems } = await prisma.$transaction(async (tx) => {
+    const { createdOrder, preparedItems, adminFee } = await prisma.$transaction(async (tx) => {
       const itemsToCreate: {
         variantId: string;
         productNameSnapshot: string;
@@ -166,13 +175,23 @@ export class CheckoutService {
         });
       }
 
+      const baseSubtotal = itemsToCreate.reduce(
+        (sum, item) => sum + item.priceAtPurchase * item.quantity,
+        0
+      );
+      const adminFee = calculatePaymentAdminFee(
+        paymentOption.code,
+        baseSubtotal + shippingCost
+      );
+
       const totals = PricingService.calculateOrderTotal(
         itemsToCreate.map((i) => ({
           unitPrice: i.priceAtPurchase,
           quantity: i.quantity,
         })),
         shippingCost,
-        0
+        0,
+        adminFee
       );
 
       const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
@@ -191,6 +210,8 @@ export class CheckoutService {
             ...(input.province ? { province: input.province } : {}),
             ...(input.postalCode ? { postalCode: input.postalCode } : {}),
             weightGrams: totalWeightGrams,
+            paymentMethod: paymentOption.code,
+            adminFee: totals.adminFee,
           },
           courierCode: resolvedCourierCode,
           shippingCost,
@@ -202,7 +223,7 @@ export class CheckoutService {
           payment: {
             create: {
               provider: useMidtrans ? "MIDTRANS" : "QRIS_DEMO",
-              paymentMethod: useMidtrans ? "SNAP" : "QRIS",
+              paymentMethod: paymentOption.code,
               paymentUrl: fallbackPaymentUrl,
               idempotencyKey: input.idempotencyKey
                 ? buildScopedPaymentIdempotencyKey(input.userId, input.idempotencyKey)
@@ -229,7 +250,7 @@ export class CheckoutService {
         where: { userId: input.userId },
       });
 
-      return { createdOrder: order, preparedItems: itemsToCreate };
+      return { createdOrder: order, preparedItems: itemsToCreate, adminFee: totals.adminFee };
     });
 
     let finalPaymentUrl = fallbackPaymentUrl;
@@ -241,6 +262,9 @@ export class CheckoutService {
         orderNumber: createdOrder.orderNumber,
         totalAmount: createdOrder.totalAmount,
         shippingCost: createdOrder.shippingCost,
+        adminFee,
+        adminFeeLabel: `Biaya Admin (${paymentOption.code})`,
+        enabledPayments: paymentOption.enabledPayments,
         customerName: input.customerName,
         customerPhone: input.customerPhone,
         customerEmail: input.customerEmail,
@@ -275,6 +299,8 @@ export class CheckoutService {
       orderNumber: createdOrder.orderNumber,
       status: createdOrder.status,
       totalAmount: createdOrder.totalAmount,
+      adminFee,
+      paymentMethod: paymentOption.code,
       expiresInMinutes: 15,
       paymentUrl: finalPaymentUrl,
       ...(snapToken ? { snapToken } : {}),

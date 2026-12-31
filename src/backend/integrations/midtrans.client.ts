@@ -9,6 +9,9 @@ export interface CreateSnapParams {
   readonly orderNumber: string;
   readonly totalAmount: number;
   readonly shippingCost: number;
+  readonly adminFee?: number;
+  readonly adminFeeLabel?: string;
+  readonly enabledPayments?: readonly string[];
   readonly customerName: string;
   readonly customerPhone: string;
   readonly customerEmail?: string;
@@ -71,6 +74,16 @@ export class MidtransClient {
         quantity: 1,
         name: "Ongkos Kirim",
       },
+      ...(params.adminFee && params.adminFee > 0
+        ? [
+            {
+              id: "ADMIN_FEE",
+              price: Math.round(params.adminFee),
+              quantity: 1,
+              name: (params.adminFeeLabel ?? "Biaya Admin Pembayaran").slice(0, 50),
+            },
+          ]
+        : []),
     ];
 
     try {
@@ -95,6 +108,9 @@ export class MidtransClient {
           callbacks: {
             finish: params.finishUrl,
           },
+          ...(params.enabledPayments && params.enabledPayments.length > 0
+            ? { enabled_payments: [...params.enabledPayments] }
+            : {}),
         }),
         signal: AbortSignal.timeout(10000),
       });

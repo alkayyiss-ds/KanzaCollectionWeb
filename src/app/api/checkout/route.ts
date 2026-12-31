@@ -13,6 +13,7 @@ import {
 } from "@/security/order-session";
 import { getAuthenticatedUserId } from "@/security/auth";
 import { getTrustedClientIp } from "@/security/http-policy";
+import { PAYMENT_METHOD_IDS } from "@/domain/pricing/payment-methods";
 
 const checkoutSchema = z.object({
   customerName: z
@@ -36,6 +37,7 @@ const checkoutSchema = z.object({
     .string()
     .trim()
     .regex(/^[A-Z0-9_]{2,32}$/i, "Kurir pengiriman tidak valid"),
+  paymentMethod: z.enum(PAYMENT_METHOD_IDS).default("VA"),
   items: z
     .array(
       z.object({
@@ -108,6 +110,7 @@ export async function POST(request: NextRequest) {
       province: parsed.data.province,
       postalCode: parsed.data.postalCode,
       courierCode: parsed.data.courierCode,
+      paymentMethod: parsed.data.paymentMethod,
       items: parsed.data.items,
       idempotencyKey,
     });
