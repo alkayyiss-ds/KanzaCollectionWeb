@@ -20,7 +20,7 @@ export const PAYMENT_METHODS: readonly PaymentMethodOption[] = [
     code: "QRIS",
     label: "QRIS (GoPay, OVO, DANA, ShopeePay, M-Banking)",
     feeLabel: "Gratis",
-    enabledPayments: ["qris", "gopay", "shopeepay"],
+    enabledPayments: ["other_qris", "gopay", "shopeepay"],
   },
   {
     code: "VA",

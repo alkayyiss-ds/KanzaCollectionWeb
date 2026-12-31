@@ -306,8 +306,8 @@ export function CartClient({
               className="object-contain"
             />
           </div>
-          <div>
-            <h2 className="text-base font-extrabold text-[#24354F]">
+          <div className="min-w-0 flex-1">
+            <h2 className="break-words text-base font-extrabold text-[#24354F]">
               Order Berhasil Dibuat ({checkoutResult.orderNumber})
             </h2>
             <p className="mt-1 text-xs text-gray-700">
