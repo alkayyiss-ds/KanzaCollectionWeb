@@ -19,7 +19,7 @@ export const PAYMENT_METHODS: readonly PaymentMethodOption[] = [
   {
     code: "QRIS",
     label: "QRIS (GoPay, OVO, DANA, ShopeePay, M-Banking)",
-    feeLabel: "0,7%",
+    feeLabel: "Gratis",
     enabledPayments: ["qris", "gopay", "shopeepay"],
   },
   {
@@ -76,7 +76,7 @@ export function calculatePaymentAdminFee(
 
   switch (method) {
     case "QRIS":
-      return Math.round(safeBase * 0.007);
+      return 0;
     case "VA":
       return 4000;
     case "EWALLET":

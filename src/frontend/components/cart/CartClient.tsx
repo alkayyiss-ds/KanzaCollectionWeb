@@ -582,7 +582,10 @@ export function CartClient({
                     );
                     return (
                       <option key={pm.code} value={pm.code}>
-                        {pm.label} — Admin {formatRupiah(estFee)} ({pm.feeLabel})
+                        {pm.label} —{" "}
+                        {estFee === 0
+                          ? "Gratis Biaya Admin"
+                          : `Admin ${formatRupiah(estFee)} (${pm.feeLabel})`}
                       </option>
                     );
                   })}
@@ -608,7 +611,9 @@ export function CartClient({
                     Biaya Admin ({selectedPaymentOption.code} •{" "}
                     {selectedPaymentOption.feeLabel})
                   </span>
-                  <span>{formatRupiah(adminFee)}</span>
+                  <span className={adminFee === 0 ? "font-semibold text-emerald-700" : ""}>
+                    {adminFee === 0 ? "Gratis" : formatRupiah(adminFee)}
+                  </span>
                 </div>
                 <div className="flex justify-between border-t border-gray-200 pt-2 font-extrabold text-gray-900">
                   <span>Total Bayar (IDR)</span>

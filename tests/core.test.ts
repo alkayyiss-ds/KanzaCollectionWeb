@@ -58,7 +58,7 @@ describe("Pricing & Order Calculations", () => {
   });
 
   it("calculates Midtrans admin fees deterministically per payment method", () => {
-    expect(calculatePaymentAdminFee("QRIS", 100000)).toBe(700);
+    expect(calculatePaymentAdminFee("QRIS", 100000)).toBe(0);
     expect(calculatePaymentAdminFee("VA", 100000)).toBe(4000);
     expect(calculatePaymentAdminFee("EWALLET", 100000)).toBe(2000);
     expect(calculatePaymentAdminFee("CARD", 100000)).toBe(4900);
