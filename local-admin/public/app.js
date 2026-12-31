@@ -62,6 +62,44 @@ function formatCompact(val) {
   return `Rp ${val}`;
 }
 
+const PRESET_TEMPLATES = {
+  PACKING: {
+    title: "Pesanan Sedang Dikemas",
+    description: "Pesanan Anda sedang dikemas rapi oleh tim gudang Kanza Collection Situbondo.",
+  },
+  SHIPPED: {
+    title: "Paket Diserahkan ke Kurir",
+    description: "Paket telah dikirim melalui kurir pilihan dan nomor resi sudah aktif.",
+  },
+  DELIVERED: {
+    title: "Paket Telah Tiba",
+    description: "Kurir melaporkan paket telah tiba di alamat tujuan.",
+  },
+  COMPLETED: {
+    title: "Pesanan Selesai",
+    description: "Terima kasih telah berbelanja di Kanza Collection.",
+  },
+};
+
+function showToast(message, isError = false) {
+  const container = document.getElementById("toast-container");
+  if (!container) return;
+  const item = el("div", `toast${isError ? " error" : ""}`, message);
+  container.appendChild(item);
+  setTimeout(() => {
+    item.remove();
+  }, 2800);
+}
+
+async function copyText(text, label) {
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast(`${label} disalin: ${text}`);
+  } catch {
+    showToast("Gagal menyalin ke clipboard.", true);
+  }
+}
+
 function getInitials(name) {
   return String(name || "")
     .split(" ")
@@ -568,7 +606,13 @@ function renderOrdersTable(snap) {
     for (const o of list) {
       const tr = el("tr");
       const td1 = el("td");
-      td1.appendChild(el("div", "mono bold", o.orderNumber));
+      const codeRow = el("div", "order-code-row");
+      codeRow.appendChild(el("div", "mono bold", o.orderNumber));
+      const copyOrdBtn = el("button", "btn-copy", "Salin");
+      copyOrdBtn.type = "button";
+      copyOrdBtn.addEventListener("click", () => copyText(o.orderNumber, "No. Order"));
+      codeRow.appendChild(copyOrdBtn);
+      td1.appendChild(codeRow);
       td1.appendChild(el("div", "muted", new Date(o.createdAtIso).toLocaleDateString("id-ID")));
       tr.appendChild(td1);
 
@@ -799,6 +843,9 @@ function openTrackingModal(order) {
   document.getElementById("input-title").value = "";
   document.getElementById("input-description").value = "";
   document.getElementById("modal-error").classList.add("hidden");
+  document.querySelectorAll(".preset-chip").forEach((chip) => {
+    chip.classList.toggle("active", chip.dataset.preset === order.status);
+  });
 
   const list = document.getElementById("modal-timeline-list");
   clearNode(list);
@@ -871,9 +918,10 @@ function exportCsv() {
   a.download = `kanza-report-lokal-${new Date().toISOString().slice(0, 10)}.csv`;
   a.click();
   URL.revokeObjectURL(url);
+  showToast("Laporan CSV berhasil diekspor.");
 }
 
-async function fetchOverview() {
+async function fetchOverview(showFeedback = false) {
   const errBanner = document.getElementById("banner-error");
   errBanner.classList.add("hidden");
   try {
@@ -882,9 +930,21 @@ async function fetchOverview() {
     if (!res.ok) throw new Error(data.error || "Gagal memuat data database.");
     state.snapshot = data.snapshot;
     renderAll();
+    const syncEl = document.getElementById("last-sync-pill");
+    if (syncEl) {
+      syncEl.textContent = `Sync: ${new Date().toLocaleTimeString("id-ID", {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+      })}`;
+    }
+    if (showFeedback) {
+      showToast("Data PostgreSQL berhasil disinkronkan.");
+    }
   } catch (err) {
     errBanner.textContent = err instanceof Error ? err.message : "Gagal memuat data.";
     errBanner.classList.remove("hidden");
+    if (showFeedback) showToast("Gagal menyinkronkan database.", true);
   }
 }
 
@@ -896,9 +956,32 @@ document.addEventListener("DOMContentLoaded", () => {
     btn.addEventListener("click", () => switchTab(btn.dataset.jump));
   });
   document.getElementById("btn-bell").addEventListener("click", () => switchTab("orders"));
-  document.getElementById("btn-refresh").addEventListener("click", fetchOverview);
-  document.getElementById("btn-sidebar-sync").addEventListener("click", fetchOverview);
+  document.getElementById("btn-refresh").addEventListener("click", () => fetchOverview(true));
+  document.getElementById("btn-sidebar-sync").addEventListener("click", () => fetchOverview(true));
   document.getElementById("btn-export").addEventListener("click", exportCsv);
+
+  document.querySelectorAll(".preset-chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      const preset = chip.dataset.preset;
+      const tpl = PRESET_TEMPLATES[preset];
+      if (!tpl) return;
+      document.getElementById("input-status").value = preset;
+      document.getElementById("input-title").value = tpl.title;
+      document.getElementById("input-description").value = tpl.description;
+      document.querySelectorAll(".preset-chip").forEach((c) => {
+        c.classList.toggle("active", c === chip);
+      });
+    });
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      document.getElementById("global-search").focus();
+    } else if (e.key === "Escape" && state.selectedOrder) {
+      closeTrackingModal();
+    }
+  });
   document.getElementById("btn-mobile-menu").addEventListener("click", () => {
     document.getElementById("sidebar").classList.toggle("open");
   });
@@ -956,7 +1039,8 @@ document.addEventListener("DOMContentLoaded", () => {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Gagal menyimpan tracking.");
       closeTrackingModal();
-      await fetchOverview();
+      showToast("Status tracking diperbarui & tersinkron ke akun pembeli.");
+      await fetchOverview(false);
     } catch (err) {
       errEl.textContent = err instanceof Error ? err.message : "Gagal menyimpan.";
       errEl.classList.remove("hidden");

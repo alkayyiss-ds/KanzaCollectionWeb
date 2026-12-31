@@ -71,7 +71,8 @@ function applyHeaders(res, contentType, cacheControl = "no-store") {
     [
       "default-src 'self'",
       "img-src 'self' https://images.unsplash.com https://res.cloudinary.com data:",
-      "style-src 'self' 'unsafe-inline'",
+      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+      "font-src 'self' https://fonts.gstatic.com data:",
       "script-src 'self'",
       "connect-src 'self'",
       "object-src 'none'",
